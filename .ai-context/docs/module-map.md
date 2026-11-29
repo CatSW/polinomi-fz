@@ -1,6 +1,6 @@
 # 3.0 — Fase 1 / 2. Struttura proposta
 
-Principio: **fette verticali**. Ogni vista o funzione possiede il proprio JS, il proprio markup (frammento `.html`) e il proprio CSS, così una sessione a contesto ridotto legge una cartella e `docs/core-contract.md`, non il resto. 16 moduli JS (di cui 4 puri), non una trentina. Stime in KB a ±20%; totale JS ≈ 200 KB (177 KB attuali + codice nuovo del nucleo).
+Principio: **fette verticali**. Ogni vista o funzione possiede il proprio JS, il proprio markup (frammento `.html`) e il proprio CSS, così una sessione a contesto ridotto legge una cartella e `.ai-context/docs/core-contract.md`, non il resto. 16 moduli JS (di cui 4 puri), non una trentina. Stime in KB a ±20%; totale JS ≈ 200 KB (177 KB attuali + codice nuovo del nucleo).
 
 ```
 Esploratore_di_Polinomi.html      5   entry, STESSO NOME (URL GitHub Pages e link #v= condivisi restano validi)
@@ -42,7 +42,7 @@ src/
 data/
   presets.json                    1   i 4 esempi (PRE) e i loro suggerimenti (TIP)
   view-config.schema.json         4   schema dell'export JSON (formato 2.9 congelato)
-docs/        core-contract.md, module-map.md
+.ai-context/docs/  core-contract.md, module-map.md
 tests/       unit/*.test.mjs (Node, moduli puri) · golden/ (da 2.9) · e2e/ (Playwright)
 tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemod in Node)
 .ai-context/ (a cura dell'utente: governance e piano multi-step; non creati dalla sessione 3.0)

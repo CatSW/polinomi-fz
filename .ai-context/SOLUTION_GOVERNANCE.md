@@ -32,13 +32,13 @@ workflow: TDM 1.0
 - WebGL2 invariato; fallback 2D in modulo caricato con `import()` solo se manca WebGL2.
 
 ## Architettura
-- Contratto del nucleo: `docs/core-contract.md`; mappa dei moduli: `docs/module-map.md`. Ogni modulo ha l'intestazione di contratto (≤ 20 righe).
+- Contratto del nucleo: `.ai-context/docs/core-contract.md`; mappa dei moduli: `.ai-context/docs/module-map.md`. Ogni modulo ha l'intestazione di contratto (≤ 20 righe).
 - Livelli: L0 puri · L1 `kernel`,`state` · L2 moduli di funzione (non importano mai un altro L2: eventi, stato, servizi) · L3 `main.js`.
 - Sottoinsieme ES stretto: solo `import {…}`/`export` nominali, niente default export, cicli, `await` di primo livello, `Proxy`. Nessun modulo oltre ~30 KB. Percorsi caldi (mesh, sezione, `F`) senza eventi.
 - Verifica strutturale: `tools/check_deps.py`.
 
 ## Verifica e consegna
-- Baseline immutabile: `tests/baseline/Esploratore_di_Polinomi-2.9.html`. Golden: `tests/golden/golden-2.9.json`.
+- Baseline immutabile: `tests/baseline/Esploratore_di_Polinomi-2.9.html`. Golden: `tests/golden/golden-2.9.json`. `.gitattributes` li protegge (`-text`): ricatturare senza conversioni di fine riga.
 - Prima di ogni consegna: `python tools/capture_golden.py --check` verde (richiede `pip install playwright pillow` e `playwright install chromium`); `node --test tests/unit` per i moduli puri.
 - Le impronte dei canvas sono legate al browser: con browser diverso dal golden il riferimento si ricattura dalla baseline (automatico).
 - Test in sandbox (server locale + Playwright) prima di consegnare. Script in Python; header standard del progetto in JS e Python.
