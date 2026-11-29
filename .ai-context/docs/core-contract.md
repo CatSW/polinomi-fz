@@ -1,0 +1,133 @@
+# 3.0 — Fase 1 / 3. Contratto del Nucleo (core-contract)
+
+Il nucleo è `core/kernel.js` + `core/state.js`. Il contratto è l'unico punto che i moduli di funzione (L2) devono conoscere: leggere questo file e il proprio modulo basta per lavorare. Il formato dell'export JSON della 2.9 (`app:'polinomi-fz'`, `version`, `f`, `view`) resta congelato; le chiavi nuove sono solo additive.
+
+## 1. Stato condiviso
+
+Oggetto semplice (niente `Proxy`/getter: i cicli caldi leggono direttamente). Una fetta = un solo proprietario che la scrive; gli altri leggono, oppure chiedono la modifica con `patch()`.
+
+```js
+state = {
+  poly: { K:number[9], KJ:number[9], version:int },        // proprietario: state.js (solo via setPoly)
+  s3:   { R, hs, yoff, lv, polar, half, upm, pph, cont, lg, showR, auto, anim,
+          yaw, pitch, zoom, cx3, cy3,
+          gfx:{ SMO, LU, LD, SXU, SXD, IU, IBU, ID, IBD, LMK, MAT } },   // proprietario: surface3d
+  pl:   { vcx, vcy, vs, mode:'dom'|'new', IT, pbs, START:[x,y], probe:[x,y] },   // proprietario: plane
+  sec:  { SECV, SM, SD, STH, SRE, SIM, SP:[{k,x,y}], rzoom, rx },    // proprietario: section
+  ui:   { tool:null|'pick'|'move'|'delete', fs:null|'w3'|'wp'|'wr'|'split-g'|'split-s',
+          layout:string, mobile:boolean, scrollLock:boolean, draftOpen:boolean } // layout / root-tools / editor per chiave
+}
+```
+I nomi corti sono quelli del monolite (`R`, `hs`, `lv`, …) per rendere meccanico il codemod; l'export JSON continua a usare i nomi estesi di `viewState()` (`level`→`lv`, `height`→`hs`, `offset`→`yoff`, `domain`→`polar`, …): la mappa è nello schema.
+
+**Cache di analisi** (non è stato scrivibile): `getAnalysis()` restituisce, memoizzato su `poly.version`:
+```js
+{ degree:int, roots:[[re,im],…],          // RT, con ripetizioni
+  groups:[{a:[re,im], m:int},…],          // FACT
+  lead:[re,im],                           // FA
+  crit:{ values:number[],                 // CV, valori critici di |f|
+         realExtrema:[{x,y,t:'max'|'min'|'flesso'}] } }   // CX, vuoto se coefficienti non reali
+```
+
+## 2. Scrittura del polinomio (sostituisce `FV++`)
+
+```js
+setPoly({K, KJ}, opts?) -> void
+// opts: { source:string,                       // 'editor' | 'tool:move' | 'load' | 'undo' | …
+//         kind:'full'|'leading'|'root-move'|'preview',   // 'leading' = cambia solo il coefficiente globale: la vista resta ferma
+//         seed?:{ groups, lead },              // suggerimento per l'analisi (SEEDP/SEEDA)
+//         history:boolean }                    // default true; false per anteprime e per undo/redo
+```
+Effetti, in ordine: copia i coefficienti, `poly.version++`, invalida l'analisi, `emit('poly:changed', {kind, source})`, `requestDraw('all')`. Invarianti: **mai mutare `K`/`KJ` sul posto**; `kind:'preview'` non entra nello storico; un solo `poly:changed` per chiamata.
+
+Storico a 1 livello (come 2.9): `history.undo()`, `history.redo()`, `history.canUndo()`, `history.canRedo()`; evento `history:changed`. Undo/redo di sola `lead` non fa saltare la vista.
+
+## 3. Modifica di una fetta altrui
+
+```js
+patch(slice:'s3'|'pl'|'sec'|'ui', partial:object, opts?:{source:string}) -> void
+// valida le chiavi, applica, emit('view:changed', {slice, keys, source}), requestDraw(viste interessate)
+```
+Il proprietario della fetta può scrivere direttamente nel proprio codice caldo, ma deve poi emettere `view:changed`.
+
+## 4. Eventi (bus)
+
+`bus.on(name, fn) -> off` · `bus.emit(name, payload)`. Sincroni; i listener non devono scrivere lo stato in modo ricorsivo (usare `requestDraw`).
+
+| Evento | Payload | Emesso da | Tipici ascoltatori |
+|---|---|---|---|
+| `poly:changed` | `{kind, source}` | `state` | viste (ricostruzione mesh/grafici), editor, layout (didascalie) |
+| `view:changed` | `{slice, keys[], source}` | proprietario o `patch` | viste, layout, pannelli |
+| `probe:changed` | `{x, y, source}` | plane / surface3d | section (lettura cursore), viste |
+| `size:changed` | `{view, w, h, dpr}` | kernel | viste |
+| `tool:changed` | `{from, to}` | kernel (registro strumenti) | plane, layout |
+| `fs:changed` | `{mode}` | layout | viste (`size`), tools (es. `startPick` esce dal 50/50) |
+| `history:changed` | `{canUndo, canRedo}` | state | editor, layout |
+| `config:applied` | `{source:'json'|'hash'|'file'}` | persist | viste, editor |
+| `ui:message` | `{text, level}` | qualsiasi | layout (riga di stato, `lkmsg`) |
+
+## 4b. Disegno
+
+```js
+requestDraw(target:'all'|'surface3d'|'plane'|'section', opts?:{rebuild?:boolean, reason?:string}) -> void
+```
+Coalescente: al più un disegno per vista per frame (`requestAnimationFrame`). `view.draw(reason)` non muta lo stato. Il disegno non è mai chiamato direttamente da altri moduli; sostituisce `drawSurf`, `drawPlan`, `drawReal`, `build`, `size`.
+
+## 5. Registri
+
+```js
+registerView(name, {
+  mount(ctx),              // ctx = { el, state, bus, $ , registerPersist }; crea/aggancia DOM e risorse GPU
+  resize(w, h, dpr),       // chiamato da kernel su size:changed
+  draw(reason),            // idempotente
+  dispose?()
+})
+
+registerTool(name, {
+  canEnter() -> boolean,   // es. «Radice dal piano» richiede grado totale < 8
+  enter(args), leave(),    // il kernel garantisce che al più uno strumento sia attivo: enter() chiama prima leave() dell'attivo
+})
+
+registerPersist(key, {
+  version:int,
+  get() -> object,         // fetta serializzabile (JSON puro)
+  set(obj, {partial:boolean}) -> void,   // tollerante: chiavi mancanti = default; chiavi ignote = ignorate
+})
+
+provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza import reciproci
+```
+
+## 6. Servizi (superficie minima per modulo)
+
+| Servizio | Fornito da | API |
+|---|---|---|
+| `plane` | plane | `toComplex(px,py)->[re,im]`, `fromComplex(re,im)->[px,py]`, `unitPx()`, `addOverlay(fn(ctx,h)) -> remove` (chiamato dopo il disegno base nello stesso frame: sostituisce il monkey-patch di `drawPlan`) |
+| `surface3d` | surface3d | `pick(clientX,clientY)->[re,im]|null` (tasto destro / pressione lunga), `rebuild()` |
+| `section` | section | `curve3D()->{pts, roots}` e `plane()->{u,d,thetaDeg}` in sola lettura (il 3D disegna la linea viola da sé) |
+| `editor` | editor | `isOpen()`, `stageRoot([re,im]) -> boolean` (aggiunge alla bozza), `reopen()` |
+| `persist` | persist | `exportConfig()->string`, `applyConfig(textOrObj, {source})->{ok, note}` |
+
+## 7. Regole d'uso
+
+1. Un modulo L2 non importa un altro L2: eventi, stato, servizi. Lo verifica `check_deps.py`.
+2. Percorsi caldi (mesh per vertice, polilinee della sezione, `F`) non emettono eventi e non passano da `patch`: leggono `state` in locale per frame.
+3. DOM: ogni modulo possiede un prefisso di id e il proprio frammento `.html`; non tocca id altrui.
+4. Persistenza: ogni fetta si registra con `registerPersist`; aggiungere una chiave = aggiungere al proprio `get/set` e allo schema (additivo). I file 2.x devono continuare a caricarsi (`version` si confronta solo sul maggiore).
+5. Sottoinsieme ES stretto (niente default export, niente cicli, niente await di primo livello).
+
+## 8. Tabella di conversione dal monolite
+
+| Monolite | 3.0 |
+|---|---|
+| `K`, `KJ`, `FV++` | `state.poly`, `setPoly()` |
+| `analyze()`, `FACT`, `FA`, `RT`, `CX`, `CV` | `getAnalysis()` |
+| `drawSurf()`, `build()` | `requestDraw('surface3d', {rebuild})` |
+| `drawPlan()` | `requestDraw('plane')` |
+| `drawReal()` | `requestDraw('section')` |
+| `size()` | `size:changed` / `resize()` |
+| `drawPlan=function(){dp();…}` | `plane.addOverlay(fn)` |
+| `pickMode`, `delMode`, `moveMode` | `state.ui.tool` + `registerTool` |
+| `SPLIT`, `toggleFS` | `state.ui.fs` + `fs:changed` (layout) |
+| `DR` (bozza) | privata a `editor`; da fuori `use('editor')` |
+| `viewState()` / `applyView()` | `registerPersist` per fetta |
+| `$('id')` | `$` di `kernel` |

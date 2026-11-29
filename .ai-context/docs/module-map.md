@@ -1,0 +1,101 @@
+# 3.0 — Fase 1 / 2. Struttura proposta
+
+Principio: **fette verticali**. Ogni vista o funzione possiede il proprio JS, il proprio markup (frammento `.html`) e il proprio CSS, così una sessione a contesto ridotto legge una cartella e `docs/core-contract.md`, non il resto. 16 moduli JS (di cui 4 puri), non una trentina. Stime in KB a ±20%; totale JS ≈ 200 KB (177 KB attuali + codice nuovo del nucleo).
+
+```
+Esploratore_di_Polinomi.html      5   entry, STESSO NOME (URL GitHub Pages e link #v= condivisi restano validi)
+css/
+  base.css                        7   token, griglia, intestazione, figure, didascalie
+  mobile.css                      6   toolbar mobile, fullscreen, 50/50, scroll lock
+src/
+  main.js                         3   bootstrap: carica frammenti, monta i moduli in ordine, applica #v=, primo disegno
+  core/
+    kernel.js                     5   bus eventi, requestDraw coalescente (1 rAF), registri vista/strumento/persistenza/servizi, $(), css(), dpr, osservatore di dimensioni
+    state.js                     10   oggetto stato, setPoly/patch, analisi memoizzata, conferma, undo/redo a 1 livello
+    poly-math.js                  9   PURO: F, coList, effDeg, rtsC, groupRoots, expandPages, flatten, scalarMult
+  text/
+    poly-text.js                  9   PURO: parsePoly, polyText, fmtCoef, normHTML, factStr, ParseErr
+  shared/
+    palette.js                    6   PURO: angolo→colore, tre palette, chunk GLSL condiviso (MKA)
+  views/
+    surface3d/
+      surface3d.js               26   mesh CPU, camera, pipeline WebGL2, luci, pick, offset verticale
+      shaders.js                  9   PURO: sorgenti GLSL (VSM/FSM, VSL/FSL, VSW/FSW)
+      panel.js                   12   pannello a 3 pagine, range pdg, qualità, gesti 3D (rotazione, pinch, pan)
+      panel.html / panel.css      6/5
+      fallback2d.js               8   drawSurf2D + refCirc, import() solo senza WebGL2
+    plane/
+      plane.js                   22   GL bacini, overlay, etichette, pannello Radici, pannello piano, gesti; addOverlay()
+      plane.html                  6
+    section/
+      section.js                 21   stato e disegno sezione/asse reale, servizio di lettura per 3D e piano
+      section.html                3
+  editor/
+    editor.js                    14   bozza f(z), pagine radici, modalità Normale/Radici/Testo, intestazione f(z) cliccabile
+    editor.css                    2
+  tools/
+    root-tools.js                16   radice dal piano, sposta, cancella (mutua esclusione, overlay sul piano)
+  persist/
+    persist.js                   19   JSON, link #v=, Condividi, registro delle fette
+  layout/
+    layout.js                    10   fullscreen, 50/50, pannelli flottanti, toolbar mobile, didascalie, scroll lock
+data/
+  presets.json                    1   i 4 esempi (PRE) e i loro suggerimenti (TIP)
+  view-config.schema.json         4   schema dell'export JSON (formato 2.9 congelato)
+docs/        core-contract.md, module-map.md
+tests/       unit/*.test.mjs (Node, moduli puri) · golden/ (da 2.9) · e2e/ (Playwright)
+tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemod in Node)
+.ai-context/ (a cura dell'utente: governance e piano multi-step; non creati dalla sessione 3.0)
+```
+
+## Responsabilità e dipendenze ammesse
+
+| Modulo | Possiede | Importa | Pubblica |
+|---|---|---|---|
+| `kernel` | bus, registri, `requestDraw`, `$()` | — | `bus, requestDraw, registerView/Tool/Persist, provide/use, $` |
+| `state` | `state.poly`, analisi, storico | `kernel`, `poly-math` | `state, setPoly, patch, getAnalysis, history` |
+| `poly-math` | algebra | — | funzioni pure |
+| `poly-text` | testo↔polinomio | `poly-math` | funzioni pure |
+| `palette`, `shaders` | colori, GLSL | — | dati/funzioni pure |
+| `surface3d` | `state.s3`, GL, mesh | `kernel, state, palette, shaders` | vista `surface3d`, servizio `surface3d` (pick) |
+| `plane` | `state.pl` | `kernel, state, palette, poly-math` | vista `plane`, `addOverlay`, `toComplex` |
+| `section` | `state.sec` | `kernel, state` | vista `section`, servizio `section` (curva 3D, piano) |
+| `editor` | bozza | `kernel, state, poly-math, poly-text` | servizio `editor` (`isOpen`, `stageRoot`) |
+| `root-tools` | `state.ui.tool` | `kernel, state` + servizi `plane`, `editor` | strumenti `pick/move/delete` |
+| `persist` | schema | `kernel, state` | `exportConfig, applyConfig, shareLink` |
+| `layout` | `state.ui.fs/mobile/scrollLock` | `kernel, state` | — |
+
+**Regola dei livelli** (verificata da `tools/check_deps.py`): L0 puri (`poly-math, poly-text, palette, shaders`) non importano nulla di L1/L2; L1 = `kernel, state`; L2 = moduli di funzione, che importano solo L0/L1 e **mai un altro L2** (si parlano con eventi e servizi); L3 = `main.js`. Eccezione: `import()` dinamico del fallback 2D.
+
+## Convenzioni dei moduli
+
+- **Sottoinsieme ES stretto**: solo `import {a,b} from './x.js'`, `export const|function|class`; niente `export default`, niente cicli, niente `await` di primo livello. Rende banale `make_standalone.py` e il lint.
+- **Intestazione di contratto** (≤ 20 righe) in ogni modulo: scopo, `@reads` / `@writes` (chiavi di stato), `@emits` / `@listens` (eventi), `@provides` / `@uses` (servizi), id DOM posseduti. È ciò che permette di allegare un solo file a una sessione.
+- Chiavi di stato scritte solo dal proprietario; gli altri usano `patch()`.
+- JS con header di copyright secondo la convenzione TurboAI del progetto; script Python con lo standard header (shebang, copyright, licenza, riga versione).
+
+## Strumenti non-runtime
+
+- `make_standalone.py` — facoltativo ma **consigliato**: genera un unico HTML (moduli in ordine topologico, ciascuno in una funzione che restituisce le sue esportazioni; CSS e frammenti inline). Serve per `file://`, per l'invio per mail al cellulare e per i test offline. GitHub Pages non ne ha bisogno.
+- `check_deps.py` — regola dei livelli, niente cicli, niente moduli > 30 KB, intestazione di contratto presente.
+- `capture_golden.py` — Playwright + SwiftShader: cattura i valori di riferimento dalla 2.9 (vedi prompt).
+- Codemod in Node (AST + eslint-scope) per riscrivere in modo meccanico i riferimenti ai 465 globali verso i percorsi di `state`: evita editing manuale di 177 KB.
+
+## Appendice — sequenza di migrazione consigliata (candidata al piano multi-step)
+
+Ogni passo lascia l'app funzionante e i test golden verdi; ogni passo tocca pochi moduli.
+
+| # | Passo | Moduli toccati | Fatto quando |
+|---|---|---|---|
+| S0 | Baseline: strumenti e golden dalla 2.9, nessuna modifica all'app | `tests/`, `tools/` | golden catturati e ripetibili |
+| S1 | Estrazione meccanica: HTML + `css/` + `src/legacy.js` identico, `type="module"`; `make_standalone.py` v0 | entry, css | golden verdi in modulo e in standalone; strict mode verificato |
+| S2 | Moduli puri con test Node | `poly-math, poly-text, palette, shaders` | unit test verdi; il legacy li importa |
+| S3 | Nucleo + codemod su `state`; `setPoly` sostituisce `FV++` | `kernel, state` | nessun global di stato nel legacy |
+| S4 | `section` (21 KB, il più isolato) | `section` | golden + e2e sezione |
+| S5 | `plane` (incl. overlay al posto del monkey-patch) | `plane` | idem |
+| S6 | `surface3d` + `shaders` + `panel` + `fallback2d` | `views/surface3d` | idem; fallback verificato forzando assenza WebGL2 |
+| S7 | `editor` + intestazione f(z) + storico | `editor`, `state` | idem; Undo/Redo, Ctrl+Z/Y |
+| S8 | `root-tools` | `tools` | idem; tre strumenti, mutua esclusione |
+| S9 | `persist` con registro e schema | `persist`, `data/` | round-trip JSON e `#v=` identici; file 2.x caricabili |
+| S10 | `layout` (fullscreen, 50/50, toolbar, scroll lock) | `layout`, `css/mobile.css` | e2e mobile |
+| S11 | Rimozione del legacy, lint, standalone finale, docs, changelog 3.0, APPV `3.0` | tutti | `check_deps` verde; 2.9 e 3.0 equivalenti sui golden |
