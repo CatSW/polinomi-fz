@@ -123,9 +123,52 @@ figcaption{color:var(--mut);font-size:12.5px;margin-top:5px}figure{margin:0}.stk
 .cib{flex:none;width:20px;height:20px;padding:0;border:1px solid var(--bd);border-radius:50%;background:var(--bg);color:var(--ac);font:italic 700 12px/1 Georgia,serif;cursor:pointer}
 #wp:fullscreen .capc,#wp.is-fullscreen .capc{display:none}
 @media (any-hover:hover) and (min-width:561px){#wp:fullscreen figcaption,#wp.is-fullscreen figcaption{top:auto;bottom:calc(var(--fsm) + var(--fst)/2)}}
-</style></head><body><main id="mn">
+
+/* 2.9: toolbar mobile. Stesso criterio che nasconde la barra «Disposizione» (#ob): dispositivo touch senza hover. Su PC nulla cambia. */
+#mtb,.mobonly{display:none}
+@media (hover:none) and (pointer:coarse){
+ .mobonly{display:inline}
+ .hd #shr,.hd #rdm{display:none!important}
+ #mtb{display:flex;align-items:center;gap:4px;position:sticky;top:env(safe-area-inset-top,0px);z-index:200;padding:6px;background:var(--card);border-bottom:1px solid var(--bd);box-shadow:0 2px 8px rgba(0,0,0,.16)}
+ #mtb.unpinned{position:static;box-shadow:none}
+ #mtb .msp{flex:1 1 0;min-width:0}
+ #mtb #msg,#mtb #mss{padding:0 4px}
+ #mtb button,#mtb a{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:34px;min-width:32px;padding:0 6px;font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;text-decoration:none;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+ #mtb button svg,#mtb a svg{display:block;flex:none}
+ /* nessuno stato hover/focus «appiccicoso» sul touch: lo stato acceso dipende solo da aria-pressed */
+ #mtb button:hover,#mtb a:hover{border-color:var(--bd)}
+ #mtb button:focus,#mtb a:focus{outline:none}
+ #mtb button:focus-visible,#mtb a:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+ #mtb button[aria-pressed=true]{background:color-mix(in srgb,var(--ac) 22%,var(--bg));border-color:var(--ac);color:var(--ac)}
+ #mpin svg{transition:transform .15s ease}#mpin[aria-pressed=false] svg{transform:rotate(45deg)}#mpin[aria-pressed=true] svg{fill:currentColor}
+ #mslk .lk1{display:block}#mslk .lk2{display:none}#mslk[aria-pressed=true] .lk1{display:none}#mslk[aria-pressed=true] .lk2{display:block}
+ /* scroll lock: le tre viste diventano superfici inerti (il tocco passa alla pagina e fa scorrere); non vale a schermo intero */
+ body.slock:not(:has(:fullscreen)):not(:has(.is-fullscreen)) :is(#surf,#plan,#planGL,#rl){pointer-events:none}
+}
+@media (max-width:350px){#mtb .mlb{display:none}}
+/* 2.9: schermo intero 50/50 (3D + Gauss oppure 3D + Sezione): stesso meccanismo delle viste singole (Fullscreen API + landscape), contenitore #gr */
+#gr.split-fs:is(:fullscreen,.is-fullscreen){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:0;width:100vw;height:100vh;height:100dvh;max-width:none;margin:0;padding:0;background:var(--bg);position:fixed;top:0;left:0;z-index:99999;overflow:hidden}
+#gr.split-fs:is(:fullscreen,.is-fullscreen)>figure{display:none;margin:0;min-width:0;min-height:0;height:100%;overflow:hidden}
+#gr.split-fs:is(:fullscreen,.is-fullscreen)>figure:nth-child(1),#gr.split-fs.sp-g:is(:fullscreen,.is-fullscreen)>figure:nth-child(2),#gr.split-fs.sp-s:is(:fullscreen,.is-fullscreen)>figure:nth-child(3){display:block}
+#gr.split-fs:is(:fullscreen,.is-fullscreen)>figure:nth-child(n+2){border-left:1px solid var(--bd)}
+#gr.split-fs:is(:fullscreen,.is-fullscreen) figcaption{display:none!important}
+#gr.split-fs:is(:fullscreen,.is-fullscreen) #w3,#gr.split-fs:is(:fullscreen,.is-fullscreen) #wr{height:100%;border:0;border-radius:0}
+#gr.split-fs:is(:fullscreen,.is-fullscreen) #surf,#gr.split-fs:is(:fullscreen,.is-fullscreen) #surfBG,#gr.split-fs:is(:fullscreen,.is-fullscreen) #surfGL{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0}
+#gr.split-fs:is(:fullscreen,.is-fullscreen) #wp .stack{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0}
+#gr.split-fs:is(:fullscreen,.is-fullscreen) #rl{height:100%;aspect-ratio:auto;border:0;border-radius:0}
+</style></head><body>
+<div id="mtb" role="toolbar" aria-label="Barra strumenti mobile">
+<button type="button" id="mpin" aria-pressed="true" title="Toolbar fissata in cima: tocca per sbloccarla (resta visibile solo quando la pagina è scorsa in cima)" aria-label="Toolbar fissata (tocca per sbloccare)"><svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M12 17v5'/><path d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/></svg></button>
+<button type="button" id="mshr" title="Condividi questa vista" aria-label="Condividi questa vista"><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='M8.6 10.5l6.8-4M8.6 13.5l6.8 4'/></svg><span class="mlb">Condividi</span></button>
+<a id="mrdm" href="https://github.com/CatSW/polinomi-fz/blob/master/Readme.md" target="_blank" rel="noopener noreferrer" title="Apre la Guida (Readme su GitHub: manuale, note storiche, changelog) in una nuova scheda" aria-label="Guida"><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M12 7v14'/><path d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'/></svg><span class="mlb">Guida</span></a>
+<span class="msp"></span>
+<button type="button" id="mslk" aria-pressed="false" title="Scroll: se attivo, toccando le viste grafiche si scorre la pagina senza interagire con i grafici" aria-label="Scroll lock"><svg class='lk1' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect width='18' height='11' x='3' y='11' rx='2'/><path d='M7 11V7a5 5 0 0 1 9.9-1'/></svg><svg class='lk2' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect width='18' height='11' x='3' y='11' rx='2'/><path d='M7 11V7a5 5 0 0 1 10 0v4'/></svg><span>Scroll</span></button>
+<button type="button" id="msg" title="Schermo intero diviso a metà: vista 3D + piano di Gauss" aria-label="Schermo intero: 3D e piano di Gauss"><svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x='2' y='4' width='20' height='16' rx='2'/><path d='M12 4v16'/><path d='M7 8l3 1.7v3.6L7 15 4 13.3V9.7z'/><path d='M7 11.5V15M4 9.7l3 1.8 3-1.8'/><path d='M17 8v8M13.5 12h7'/></svg></button>
+<button type="button" id="mss" title="Schermo intero diviso a metà: vista 3D + vista sezione" aria-label="Schermo intero: 3D e vista sezione"><svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x='2' y='4' width='20' height='16' rx='2'/><path d='M12 4v16'/><path d='M7 8l3 1.7v3.6L7 15 4 13.3V9.7z'/><path d='M7 11.5V15M4 9.7l3 1.8 3-1.8'/><path d='M13.5 14c1-4.5 2.5-4.5 3.5 0s2.5 4.5 3.5 0'/></svg></button>
+</div>
+<main id="mn">
 <div class="hd"><h1>Esploratore di polinomi f(z)</h1><button class="lnkbtn" id="shr" title="Condividi questa vista" aria-label="Condividi questa vista" style="display:inline-flex;align-items:center;padding:4px 7px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg><span class="shl">Condividi</span></button><a id="rdm" class="lnkbtn" href="https://github.com/CatSW/polinomi-fz/blob/master/Readme.md" target="_blank" rel="noopener noreferrer" title="Apre la Guida (Readme su GitHub: manuale, note storiche, changelog) in una nuova scheda">Guida</a></div>
-<p class="sub">Polinomio fino al grado 8 con coefficienti complessi su tutti i termini; si definisce dal pulsante f(z) in basso a sinistra nella vista 3D o dall’etichetta f(z) qui sotto (forma normale o a radici, con conferma finale). Un clic sulla formula alterna forma normale e forma fattorizzata.</p>
+<p class="sub"><span class="mobonly" id="vpre"></span>Polinomio fino al grado 8 con coefficienti complessi su tutti i termini; si definisce dal pulsante f(z) in basso a sinistra nella vista 3D o dall’etichetta f(z) qui sotto (forma normale o a radici, con conferma finale). Un clic sulla formula alterna forma normale e forma fattorizzata.</p>
 <div id="lkmsg" class="ed-msg" title="Clic per chiudere" hidden></div>
 <div class="box" id="fz" style="margin-bottom:10px;font:600 19px/1.5 Georgia,serif;overflow-wrap:anywhere"></div>
 <div class="bar" id="ob"><label>Disposizione <select id="gl"><option value="1" selected>G. 1 riga</option><option value="2">G. 2 righe</option><option value="3">G. 3 righe</option></select></label><button id="fs">Tutto schermo</button></div>
@@ -976,7 +1019,7 @@ function normHTML(){let s='';
   s+=s?(sg===null?' + ':sg?' − ':' + ')+t:(sg?'−':'')+t}
  return s}
 /* 2.5: forma fattorizzata A·(z−r₁)^m₁·…; H=true: HTML per l'intestazione, H=false: testo analizzabile (TXT). Parti prossime a zero (1e-7 relativo al modulo della radice) mostrate come zero */
-function factStr(A,pg,H){const nf=H?v=>fmtCoef(v):fnum,one=t=>t==='1'?'':t,ra=Math.abs(A[0])>=1e-12,rb=Math.abs(A[1])>=1e-12,cz=(x,m)=>Math.abs(x)<1e-7*Math.max(1,m)?0:x;let c;
+function factStr(A,pg,H){const nf=H?v=>fmtCoef(v,3):fnum,one=t=>t==='1'?'':t,ra=Math.abs(A[0])>=1e-12,rb=Math.abs(A[1])>=1e-12,cz=(x,m)=>Math.abs(x)<1e-7*Math.max(1,m)?0:x;let c;
  if(!ra&&!rb)c='0·';else if(!rb)c=Math.abs(A[0]-1)<1e-12?'':Math.abs(A[0]+1)<1e-12?'−':(A[0]<0?'−':'')+nf(A[0])+'·';
  else if(!ra)c=(A[1]<0?'−':'')+one(nf(A[1]))+'i·';else c=`(${A[0]<0?'−':''}${nf(A[0])} ${A[1]<0?'−':'+'} ${one(nf(A[1]))}i)·`;
  const rs=r=>{const m=Math.hypot(r[0],r[1]),x=cz(r[0],m),y=cz(r[1],m);if(!x&&!y)return'z';if(!y)return`(z ${x<0?'+':'−'} ${nf(x)})`;if(!x)return`(z ${y<0?'+':'−'} ${one(nf(y))}i)`;return`(z − (${x<0?'−':''}${nf(x)} ${y<0?'−':'+'} ${one(nf(y))}i))`};
@@ -1106,7 +1149,7 @@ function autoView(){cx3=cy3=0;cenSync();let m=0;for(const r of RT)m=Math.max(m,M
  for(let i=0;i<8&&R<10&&+$('lv').max<=cv*1.02;i++)setR(Math.min(10,Math.round(R*13)/10));   // la quota deve poter stare sopra l’ultimo valore critico
  setLv((cv+mmax)/2);full();setOff(calibOff())}
 /* ---- Salvataggio/caricamento JSON e link condivisibili (versione 1.1; superficie 3D WebGL dalla 1.2) ---- */
-const APPV='2.8';$('rdm').textContent='Guida - Ver. '+APPV;
+const APPV='2.9';$('rdm').textContent='Guida - Ver. '+APPV;
 const viewState=()=>({R,level:lv,height:hs,offset:yoff,domain:polar?'polar':'cartesian',halfPlane:half,aboveLevel:upm,phasePalette:pph,bands:cont,logHeight:lg,realCurves3D:showR,autoRotate:auto,animate:anim,layout:$('gl').value,newton:{on:mode==='new',iterations:IT,basinPalette:pbs},sectionVisible:SECV,graphics:{smooth:SMO,upperLight:LU,lowerLight:LD,softboxUpper:SXU,softboxLower:SXD,intensity:{spotUpper:IU,softboxUpper:IBU,spotLower:ID,softboxLower:IBD},lightMarkers:LMK,material:['matte','gloss','wireframe'][MAT]},camera:{yaw,pitch,zoom},center3D:{re:cx3,im:cy3},plan:{cx:vcx,cy:vcy,scale:vs},probe:probe.slice(),section:{mode:SM,offset:SD,angleDeg:STH,showRe:SRE,showIm:SIM,points:SP.map(p=>({root:p.k,re:p.x,im:p.y}))},sectionView:rzoom?{mode:'roots'}:rx?{mode:'range',center:rx[0],halfWidth:rx[1]}:{mode:'auto'}});
 const JS_=(o,d=0)=>{if(o===null||typeof o!=='object'||Array.isArray(o)||d>=2)return JSON.stringify(o);const p='  '.repeat(d+1);return'{\n'+Object.entries(o).filter(([,v])=>v!==undefined).map(([k,v])=>p+JSON.stringify(k)+': '+JS_(v,d+1)).join(',\n')+'\n'+'  '.repeat(d)+'}'};
 const optOK=(id,v)=>typeof v==='string'&&[...$(id).options].some(q=>q.value===v);
@@ -1194,10 +1237,13 @@ const SHARE_BASE='https://catsw.github.io/polinomi-fz/Esploratore_di_Polinomi.ht
 async function shareView(){const D=draftCfg('Condividi');if(!D)return;
  const o={app:'polinomi-fz',version:APPV,f:{coeffs:D.K.map((v,k)=>[v,D.KJ[k]])},view:sig(Object.assign(viewState(),D.cfgView||{}))};
  const url=(location.protocol==='file:'?SHARE_BASE:location.href.split('#')[0])+'#v='+b64u(JSON.stringify(o));
- try{await navigator.clipboard.writeText(url);edStatus(`Link copiato negli appunti (${url.length} caratteri).`)}
- catch(e){const ta=$('ed-txt');ta.value=url;D.text=url;D.txtEdit=false;ta.focus();ta.select();edStatus('Appunti non disponibili: il link è nella casella e selezionato, copialo con Ctrl+C.')}}
+ if(await copyTxt(url))edStatus(`Link copiato negli appunti (${url.length} caratteri).`);
+ else{const ta=$('ed-txt');ta.value=url;D.text=url;D.txtEdit=false;ta.focus();ta.select();edStatus('Appunti non disponibili: il link è nella casella e selezionato, copialo con Ctrl+C.')}}
+/* 2.9: copia negli appunti con ripiego execCommand (serve in contesti non sicuri, dove navigator.clipboard manca) */
+async function copyTxt(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
+ try{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0;pointer-events:none';document.body.appendChild(a);a.focus({preventScroll:true});a.select();a.setSelectionRange(0,t.length);const ok=document.execCommand('copy');a.remove();return !!ok}catch(e){return false}}
 async function shareTop(){if(DR)return shareView();const o={app:'polinomi-fz',version:APPV,f:{coeffs:K.map((v,k)=>[v,KJ[k]])},view:sig(viewState())},url=(location.protocol==='file:'?SHARE_BASE:location.href.split('#')[0])+'#v='+b64u(JSON.stringify(o)),m=$('lkmsg');let t;
- try{await navigator.clipboard.writeText(url);t=`Link copiato negli appunti (${url.length} caratteri).`}catch(e){t='Appunti non disponibili, copia il link: '+url}m.textContent=t;m.className='ed-msg';m.hidden=false;m.onclick=()=>{m.hidden=true}}
+ if(await copyTxt(url))t=`Link copiato negli appunti (${url.length} caratteri).`;else t='Appunti non disponibili, copia il link: '+url;m.textContent=t;m.className='ed-msg';m.hidden=false;m.onclick=()=>{m.hidden=true}}
 $('shr').onclick=shareTop;
 /* apertura da link: applica f(z) e vista senza passare dalla bozza (come una conferma, senza Undo) */
 function loadHash(){const m=/^#v=([A-Za-z0-9_-]+)$/.exec(location.hash);if(!m)return;const msg=$('lkmsg');
@@ -1292,7 +1338,7 @@ const PKS={own:false,cand:null,drag:null,tap:null,pend:null,timer:0,
   const t=PKS.tap;PKS.tap=null;if(t&&t.id===e.pointerId&&e.type==='pointerup'&&TP.size===1&&!PKS.hit(e,28))PKS.set(hz(e))}};
 function pkUI(){const c=PKS.cand;$('pickmsg').textContent=c?'z = '+cplx(c[0],c[1]):'Tocca o clicca sul piano per scegliere la radice';$('pickok').hidden=!c}
 function startPick(own){const w=$('w3');PKS.own=!!own;PKS.cand=null;PKS.drag=PKS.tap=PKS.pend=null;clearTimeout(PKS.timer);pickMode=true;
- $('coeffs-panel').classList.remove('open');pkUI();$('pickbar').hidden=false;if(document.fullscreenElement===w||w.classList.contains('is-fullscreen'))toggleFS(w);
+ $('coeffs-panel').classList.remove('open');pkUI();$('pickbar').hidden=false;if(SPLIT||document.fullscreenElement===w||w.classList.contains('is-fullscreen'))toggleFS(w);
  $('plan').scrollIntoView({block:'center',behavior:'smooth'});drawPlan();if(!own)drawSurf()}
 /* esce dalla scelta senza toccare f(z); se partiva dall'editor ne ripristina il pannello, altrimenti non apre nulla */
 function pkClose(){pickMode=false;PKS.cand=null;PKS.drag=PKS.tap=PKS.pend=null;clearTimeout(PKS.timer);$('pickbar').hidden=true;pc.style.cursor='';drawPlan()}
@@ -1459,8 +1505,11 @@ const dive=(x,y,v1,ms)=>{tw={t0:-1,ms,x,y,x0:vcx,y0:vcy,v0:vs,v1}};$('d1').oncli
 let rzoom=false,rx=null,RV=null,rd=null,rauto=true;$('rz').onclick=()=>{rzoom=!rzoom;rx=null;$('rz').style.borderColor=rzoom?'var(--ac)':'';drawReal()};
 $('fsr').onclick=()=>toggleFS($('wr'));document.addEventListener('fullscreenchange',()=>setTimeout(size,80));
 
-/* Gestione Fullscreen con forzatura landscape solo per mobile */
+/* Gestione Fullscreen con forzatura landscape solo per mobile. 2.9: con il 50/50 attivo (SPLIT) l'icona di una qualsiasi delle due viste esce dal 50/50. */
+let SPLIT=null;
+function clearSplit(){const g=$('gr');g.classList.remove('split-fs','sp-g','sp-s');SPLIT=null;setTimeout(size,60)}
 function toggleFS(el){
+  if(SPLIT&&el!==document.documentElement)el=$('gr');
   const isFS = document.fullscreenElement === el || el.classList.contains('is-fullscreen');
   const isMobile = window.innerWidth <= 900 || ('ontouchstart' in window);
   if(!isFS){
@@ -1476,15 +1525,18 @@ function toggleFS(el){
       el.classList.add('is-fullscreen');setTimeout(size,60);
     }
   }else{
-    if(document.exitFullscreen){
+    if(document.exitFullscreen&&document.fullscreenElement){
       document.exitFullscreen().catch(()=>{});
     }
-    if(el.classList.contains('is-fullscreen')){el.classList.remove('is-fullscreen');setTimeout(size,60)}
+    if(el.classList.contains('is-fullscreen')){el.classList.remove('is-fullscreen');if(SPLIT)clearSplit();else setTimeout(size,60)}
     if(screen.orientation && screen.orientation.unlock){
-      screen.orientation.unlock();
+      try{screen.orientation.unlock()}catch(_){}
     }
   }
 }
+/* uscita dal 50/50 anche da gesto di sistema (indietro / swipe): il browser chiude il fullscreen senza passare da toggleFS */
+window.addEventListener('resize',()=>{if(SPLIT)setTimeout(size,80)});
+document.addEventListener('fullscreenchange',()=>{if(SPLIT&&document.fullscreenElement!==$('gr')&&!$('gr').classList.contains('is-fullscreen'))clearSplit()});
 
 $('fs3').onclick=()=>toggleFS($('w3'));
 $('fs').onclick=()=>toggleFS(document.documentElement);
@@ -1649,4 +1701,14 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.
 document.querySelectorAll('figcaption').forEach(el=>{const k=[...el.childNodes].filter(n=>!(n.nodeType===1&&n.matches('.stk,.gp-t')));if(!k.some(n=>n.textContent.trim()))return;
  const w=document.createElement('div'),x=document.createElement('span'),b=document.createElement('button');w.className='capc';x.className='cx';b.type='button';b.className='cib';b.textContent='i';b.title='Mostra tutto il testo';b.setAttribute('aria-label','Mostra tutto il testo');b.setAttribute('aria-expanded','false');
  k[0].before(w);w.append(b,x);k.forEach(n=>x.appendChild(n));b.onclick=()=>{const o=w.classList.toggle('open');b.setAttribute('aria-expanded',o);b.title=o?'Riduci':'Mostra tutto il testo';b.setAttribute('aria-label',b.title)}});
+
+/* ---- 2.9: toolbar mobile (visibile solo su dispositivi touch senza hover, vedi CSS) ---- */
+{const tb=$('mtb'),pin=$('mpin'),slk=$('mslk'),on=b=>b.getAttribute('aria-pressed')==='true',set=(b,v)=>b.setAttribute('aria-pressed',v?'true':'false');
+ $('vpre').innerHTML='<b>Ver. '+APPV+'</b> — ';
+ pin.onclick=()=>{const v=!on(pin);set(pin,v);tb.classList.toggle('unpinned',!v);pin.title=v?'Toolbar fissata in cima: tocca per sbloccarla (resta visibile solo quando la pagina è scorsa in cima)':'Toolbar sbloccata: scorre con la pagina. Tocca per fissarla in cima';pin.setAttribute('aria-label',v?'Toolbar fissata (tocca per sbloccare)':'Toolbar sbloccata (tocca per fissare)');pin.blur()};
+ slk.onclick=()=>{const v=!on(slk);set(slk,v);document.body.classList.toggle('slock',v);slk.blur()};
+ $('mshr').onclick=shareTop;
+ const split=k=>{if(SPLIT)return;SPLIT=k;$('gr').classList.add('split-fs','sp-'+k);toggleFS($('gr'))};
+ $('msg').onclick=()=>{split('g');$('msg').blur()};$('mss').onclick=()=>{split('s');$('mss').blur()};
+}
 </script></body></html>

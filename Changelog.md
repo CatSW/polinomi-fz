@@ -11,6 +11,25 @@ updated: 2026-11-15
 
 Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/)
 
+## [2.9] — 2026-11-29
+
+Raffinamento UI. Su PC (dispositivi con hover) nulla cambia rispetto alla 2.8, tranne le cifre della forma fattorizzata nel box f(z).
+
+### Modificato
+- Box f(z) in alto, forma fattorizzata: coefficienti a 3 cifre significative arrotondate, ad esempio `(z − (−0.5 + 0.866i))·(z − (−0.5 − 0.866i))·(z − 1)`. I valori interni restano a precisione piena e nella scheda TXT la forma fattorizzata resta estesa (`0.866025404`).
+- Su mobile la versione è un prefisso in grassetto («Ver. 2.9 —») prima di «Polinomio fino al grado…»; su PC resta «Guida - Ver. 2.9».
+- «Scroll» (scroll lock): il piano di Gauss ora lascia scorrere la pagina come le altre due viste. Il suo canvas WebGL (`planGL`, con `touch-action:none`) non era incluso nel blocco e intercettava il tocco.
+- «Condividi»: la copia negli appunti ha ora un ripiego (`execCommand('copy')`) quando `navigator.clipboard` non è disponibile, ad esempio in contesti non sicuri come un file aperto da un allegato di posta. Vale anche per «Condividi» del pannello f(z). Se anche il ripiego fallisce resta il messaggio «Appunti non disponibili, copia il link: …».
+
+### Aggiunto (solo mobile: dispositivi `(hover:none) and (pointer:coarse)`, lo stesso criterio che nasconde la barra «Disposizione»)
+- Toolbar in cima alla pagina con pin, «Condividi», «Guida», «Scroll» e due pulsanti solo icona per lo schermo intero 50/50. «Condividi» e «Guida» dell'intestazione sono sostituiti da quelli della toolbar (stesse label; icone solo sotto i 350 px di larghezza).
+- Pin: attivo = toolbar ancorata in cima; disattivato = scorre con la pagina e si vede solo tornando in cima.
+- «Scroll» (lucchetto): con il blocco attivo le tre viste non intercettano il tocco e la pagina scorre; a schermo intero il blocco non si applica. Lo stato acceso dipende solo da `aria-pressed`, senza hover/focus residui sul touch.
+- Schermo intero 50/50: 3D + piano di Gauss e 3D + vista sezione. Stesso meccanismo dei fullscreen singoli (Fullscreen API + landscape), contenitore `#gr`, due metà esatte senza scroll, controlli delle viste mantenuti, didascalie nascoste. Si esce con l'icona di schermo intero già presente su una delle due viste (nessun pulsante aggiuntivo) o con il gesto di sistema. Avviare «Radice dal piano» esce dal 50/50.
+
+### Invariato rispetto alla 2.8
+- Didascalia sotto la vista 3D (una riga, icona (i) a sinistra), rendering WebGL, formato JSON e link condivisi (versione maggiore 2).
+
 ## [2.8] - 2026-11-15
 
 ### Changed
