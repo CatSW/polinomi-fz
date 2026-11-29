@@ -7,23 +7,23 @@ type: root-readme
 version: 1.6
 updated: 2026-11-22
 ---
-# [Esploratore di polinomi](https://catsw.github.io/polinomi-fz/Esploratore_di_Polinomi.html) <img src="CatSW.png" width=30 />
+# [Esploratore di polinomi](https://catsw.github.io/polinomi-fz/Esploratore_di_Polinomi.html) <img src="Documentation/CatSW.png" width=30 />
 
-[Guida Rapida Esploratore polinomi](Guida_Rapida_Esploratore_polinomi.md)
+[Guida Rapida Esploratore polinomi](Documentation/Guida_Rapida_Esploratore_polinomi.md)
 
-[Manuale Esploratore polinomi](Manuale_Esploratore_polinomi.md)
+[Manuale Esploratore polinomi](Documentation/Manuale_Esploratore_polinomi.md)
 
-[Appunti su radici complesse e polinomi](appunti_su_radici_complesse_e_polinomi.md)
+[Appunti su radici complesse e polinomi](Documentation/appunti_su_radici_complesse_e_polinomi.md)
 
-[Alcune note esplorando la cubica Z^3-1](Cubica.md)
+[Alcune note esplorando la cubica Z^3-1](Documentation/Cubica.md)
 
-[Applicazioni dei polinomi nel mondo reale](applicazioni_dei_polinomi_nel_mondo_reale.md)
+[Applicazioni dei polinomi nel mondo reale](Documentation/applicazioni_dei_polinomi_nel_mondo_reale.md)
 
-[Recensione Gemini](RecensioneGemini4Hydogen.md)
+[Recensione Gemini](Documentation/RecensioneGemini4Hydogen.md)
 
 [Esploratore di Frattali](https://catsw.github.io/frattali/fractal-explorer.html)
 
-[Changelog](Changelog.md)
+[Changelog](Documentation/Changelog.md)
 
 ## Installazione
 
@@ -41,7 +41,7 @@ In modalità offline non si possono usare i link html per aprire il laboratorio 
 
 Questo progetto è distribuito sotto Licenza MIT. Per il testo completo, consultare il file `LICENSE` presente nella radice del repository.
 
-<div><img style="margin-left: 30px; margin-bottom: 5px;" src="CatSW_2.png"/></div>
+<div><img style="margin-left: 30px; margin-bottom: 5px;" src="Documentation/CatSW_2.png"/></div>
 
 - Copyright: © 2026 Stefano Vesco (IK0VCK) - CatSW.
 - Uso Commerciale e Privato: Gratuito e consentito senza restrizioni.
