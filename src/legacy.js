@@ -1,3 +1,7 @@
+import {F as evalF,cmul,effDeg,coList,rtsC,expandPages,scalarMult,flatten,groupRoots} from './core/poly-math.js';
+import {ParseErr,parsePoly,polyText,normHTML as normHTMLk,factStr} from './text/poly-text.js';
+import {ok,hsl,PH,MK,MKA,OI} from './shared/palette.js';
+import {VSM,FSM,VSL,FSL,VSW,FSW} from './views/surface3d/shaders.js';
 var DQ={on:false,scale:.5,iter:10,ms:0,ema:0,n:0};function ITeff(){return DQ.on?Math.min(IT,DQ.iter):IT}function itLabel(){return DQ.on?`anteprima ${Math.round(DQ.scale*100)}% · ${ITeff()} iter · ${DQ.ms.toFixed(0)} ms/frame`:`${IT} iterazioni`}
 const $=id=>document.getElementById(id),TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c',ZM=1.26;
 const LS0=81;/* 2.6: posizione iniziale (0–100) degli slider di intensità: corrisponde all'intensità fissa della 2.5 */
@@ -8,31 +12,11 @@ let RT=[],CX=[],CV=[],XN,YN,MV,CL,PV=[],Q4,QD=[],HT=[],BD=[],PX,PY,PD,mmax=1,ci=
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
 const CC={},css=v=>CC[v]||(CC[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#777');
 const tr=a=>{a=a.slice();while(a.length>1&&Math.abs(a[0])<1e-12)a.shift();return a};
-const F=(x,y)=>{let fr=K[8],fi=KJ[8],dr=0,di=0;for(let k=7;k>=0;k--){const a=dr*x-di*y+fr,b=dr*y+di*x+fi;dr=a;di=b;const p=fr*x-fi*y+K[k],q=fr*y+fi*x+KJ[k];fr=p;fi=q}return[fr,fi,dr,di]};
+const F=(x,y)=>evalF(K,KJ,x,y);
 const mod=(x,y)=>{const f=F(x,y);return Math.hypot(f[0],f[1])};
 function newton(x,y){const f=F(x,y),d=f[2]*f[2]+f[3]*f[3];if(d<1e-18)return null;return[x-(f[0]*f[2]+f[1]*f[3])/d,y-(f[1]*f[2]-f[0]*f[3])/d]}
-function ok(L,C,h){const a=C*Math.cos(h),b=C*Math.sin(h),l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,s=(L-.0894841775*a-1.291485548*b)**3;
- const e=x=>{x=Math.max(0,Math.min(1,x));return x<=.0031308?12.92*x:1.055*Math.pow(x,1/2.4)-.055};
- return[e(4.0767416621*l-3.3077115913*m+.2309699292*s),e(-1.2684380046*l+2.6097574011*m-.3413193965*s),e(-.0041960863*l-.7034186147*m+1.707614701*s)]}
-const hsl=(h,s,l)=>{const a=s*Math.min(l,1-l),f=k=>{const t=(k+h*12)%12;return l-a*Math.max(-1,Math.min(t-3,9-t,1))};return[f(0),f(8),f(4)]};
-const ST=[[0,[244,208,52]],[.25,[58,170,86]],[.5,[28,140,200]],[.75,[84,60,168]],[.875,[170,150,205]],[1,[244,208,52]]];
-const stc=t=>{for(let i=1;i<ST.length;i++)if(t<=ST[i][0]){const a=ST[i-1],b=ST[i],u=(t-a[0])/(b[0]-a[0]);return a[1].map((v,k)=>(v+(b[1][k]-v)*u)/255)}};
-const A33=f=>Array.from({length:33},(_,i)=>f(i/32));
-const PH={att:A33(stc),iso:A33(t=>ok(.74,.12,TAU*t+.9)),lum:A33(t=>ok(.66+.14*Math.cos(TAU*t+.5),.13,TAU*t+.9))};
-/* ===== 2.3 — Palette fase: associazione angolo → colore =====
-   x = arg f / 2π (mod 1): 0° → x=0, +90° → .25, ±180° → .5, −90° → .75, 360° → x=1 (stesso colore di x=0: palette ciclica, verificato al caricamento).
-   Attuale (invariata): giallo 0°, verde +90°, blu 180°, viola −90°.
-   Rosso/blu: arg>0 (Im f>0) rosso, arg<0 blu. Percorso in OKLCH con chroma ridotta al massimo dentro sRGB (come CSS Color 4, senza clipping dei canali): bianco a 0°,
-              rosso L≈.64 a +90° e blu L≈.52 a −90° (massima saturazione), poi entrambi convergono a ±180° nello stesso viola-magenta (L≈.50), senza salti e senza nero.
-   Grigi: bianco a 0°, grigio medio a ±90°, nero a ±180° (luminosità OKLab lineare nell’angolo); la scala è simmetrica, quindi θ e −θ hanno lo stesso grigio.
-   Marcatori (solo GPU, larghezza ≈ 2 px costante sullo schermo): giallo ogni 30° (12 per giro, 0° compreso) o arancione ogni 45° (8 per giro). */
-const mxA=(a,m=1e-9)=>{for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m},okMaxC=(L,h)=>{let lo=0,hi=.4;for(let i=0;i<24;i++){const c=(lo+hi)/2,a=c*Math.cos(h),b=c*Math.sin(h),l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,s=(L-.0894841775*a-1.291485548*b)**3,r=4.0767416621*l-3.3077115913*m+.2309699292*s,g=-1.2684380046*l+2.6097574011*m-.3413193965*s,bb=-.0041960863*l-.7034186147*m+1.707614701*s,e=1e-6;if(r>=-e&&r<=1+e&&g>=-e&&g<=1+e&&bb>=-e&&bb<=1+e)lo=c;else hi=c}return lo},
- sst=t=>t*t*(3-2*t),mx=(a,b,t)=>a+(b-a)*t,
- rbc=x=>{const t=x>.5?x-1:x,u=Math.abs(t)*2,red=t>=0,Lp=red?.64:.52,Hp=red?.5073:4.6077,He=5.67,e=u<=.5?sst(u/.5):sst((u-.5)/.5),
-  L=u<=.5?mx(1,Lp,e):mx(Lp,.50,e),h=u<=.5?Hp:mx(Hp,red?He-TAU:He,e),C=u<=.5?.27*Math.pow(sst(u/.5),.8):mx(.27,.20,e);return ok(L,Math.min(C,.97*okMaxC(L,h)),h)},
- gyc=x=>ok(Math.abs(1-2*x),0,0);
-PH.rb=A33(rbc);PH.gy=A33(gyc);PH.go=PH.gy;
-const MK={gy:{n:12,c:[1,.8,0]},go:{n:8,c:[1,.45,0]}},PMK=()=>mode==='dom'&&MK[pph]||null;
+const mxA=(a,m=1e-9)=>{for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m};
+const PMK=()=>mode==='dom'&&MK[pph]||null;
 /* 2.3: nuovo shading (superficie liscia e/o luci e/o lucido), solo WebGL2. Quattro controlli indipendenti: Superficie liscia, Materiale, Luce superiore, Luce inferiore. Tutto spento: resa e mesh identiche alla 2.2 */
 const /* fp32 in GPU: niente percorso liscio se f(z) o la posizione del piano uscirebbero dalla precisione/dal range di un float */
  pixOK=()=>{let s=0;const a=Math.hypot(cx3,cy3)+1.5*R;for(let k=0;k<9;k++)s+=Math.hypot(K[k],KJ[k])*a**k;return isFinite(s)&&s<1e30},
@@ -47,10 +31,6 @@ const PALTIP='Angolo → colore (arg f). Attuale: giallo 0°, verde +90°, blu 1
 for(const id of['pp','p-pp','pl-pp'])$(id).title=PALTIP;
 /* continuità 0°/360° e assenza di salti nelle tre nuove palette (diagnostica in console, nessun effetto sui calcoli) */
 for(const k of['rb','gy']){const P=PH[k];let j=0;for(let i=0;i<32;i++)j=Math.max(j,Math.hypot(...P[i+1].map((v,c)=>v-P[i][c])));if(Math.hypot(...P[32].map((v,c)=>v-P[0][c]))>1e-9||j>.3)console.warn('Palette '+k+': salto di colore',j)}
-const MKA=`uniform float uMk,uMw;uniform vec3 uMc;
-/* copertura del marcatore: distanza dal multiplo più vicino di 1/uMk giro, divisa per il gradiente schermo (derivata ripiegata sul periodo: nessun artefatto sul taglio ±180°) */
-float mka(float t){float m=t*uMk,d=abs(fract(m+.5)-.5);vec2 g=vec2(dFdx(m),dFdy(m));g-=uMk*floor(g/uMk+.5);return 1.-smoothstep(.5*uMw,1.5*uMw,d/max(length(g),1e-6));}`;
-const OI=['#E69F00','#56B4E9','#009E73','#F0E442','#0072B2','#D55E00','#CC79A7','#999999'].map(h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255));
 const bcols=()=>{const n=Math.max(RT.length,1);return Array.from({length:8},(_,k)=>pbs==='oi'?OI[k%8]:pbs==='iso'?ok(.72,.14,TAU*k/n+.5):hsl((k/n+.3)%1,.72,.55))};
 function pcol(t){const x=(t-Math.floor(t))*32,i=Math.floor(x),u=x-i,a=PH[pph][i],b=PH[pph][Math.min(i+1,32)];return a.map((v,k)=>v+(b[k]-v)*u)}
 const nearest=(x,y)=>{let b=0,bd=1e9;RT.forEach((r,k)=>{const d=Math.hypot(x-r[0],y-r[1]);if(d<bd){bd=d;b=k}});return b};
@@ -212,117 +192,6 @@ function refCirc(u,ink,xOff=0){const s=[1,2,5].flatMap(c=>[-2,-1,0,1].map(e=>c*1
    Senza WebGL2 accelerato si usa il vecchio disegno Canvas 2D (drawSurf2D). */
 let g3=null,P3={},B3={},M3={dirty:true,cs:null,n:0,np:0,nc:0,tl:[]},sgErr='',surfDirty=false;
 const CU=['uCam','uScr','uYo','uDz','uBias'];
-const SCAM=`uniform vec4 uCam,uScr;uniform float uYo,uDz,uBias;
-vec4 cp(vec3 p){p.z+=uDz;float x1=p.x*uCam.x-p.y*uCam.y,y1=p.x*uCam.y+p.y*uCam.x,z=p.z-.5,v=z*uCam.z+y1*uCam.w,d=y1*uCam.z-z*uCam.w,w=(9.+d)/9.;
-return vec4(2.*((uScr.x*.5+uScr.w+.1*uScr.z)*w+x1*uScr.z)/uScr.x-w,w-2.*((uScr.y*.54-uYo*uScr.y)*w-v*uScr.z)/uScr.y,(1.45*w-1.)/.8-uBias*w,w);}`;
-const VSM=`#version 300 es
-precision highp float;
-layout(location=0) in vec3 aP;layout(location=1) in float aM;layout(location=2) in vec4 aC;layout(location=3) in vec2 aF;layout(location=4) in vec4 aN;
-${SCAM}
-out float vM;out vec4 vC;out vec2 vF;out vec4 vN;out vec3 vP;out vec3 vB;
-void main(){gl_Position=cp(aP);vM=aM;vC=aC;vF=aF;vN=aN;vP=aP;int k=gl_VertexID%3;vB=vec3(k==0?1.:0.,k==1?1.:0.,k==2?1.:0.);}`;
-const FSM=`#version 300 es
-precision highp float;
-in float vM;in vec4 vC;in vec2 vF;in vec4 vN;in vec3 vP;in vec3 vB;
-uniform float uLv,uA,uWw;uniform int uPass,uSm,uBase,uLU,uLD,uBU,uBD,uMat,uWire;uniform vec4 uCol;uniform vec4 uIn;
-/* 2.3: f(z) e f′(z) per pixel (superficie liscia: colore, marcatori e normali esatti, indipendenti dalla mesh); luci in coordinate di scena */
-uniform vec2 uC3;uniform float uR3,uHs,uMm,uLg,uK[9],uKJ[9];uniform vec3 uP[33],uVw,uRt,uUp,uSP,uST,uDP,uDT,uBP,uBT,uEP,uET;
-${MKA}
-out vec4 o;
-vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
-void fd(vec2 z,out vec2 f,out vec2 d){f=vec2(uK[8],uKJ[8]);d=vec2(0.);for(int k=7;k>=0;k--){d=cm(d,z)+f;f=cm(f,z)+vec2(uK[k],uKJ[k]);}}
-vec3 pc(float t){float x=fract(t)*32.;int i=int(x);return mix(uP[i],uP[min(i+1,32)],fract(x));}
-/* ambiente da studio legato alla camera (r in coordinate camera: x destra, y su, z verso l’osservatore): gradiente terra-cielo + due softbox, separati */
-vec3 envg(vec3 r){float u=smoothstep(-.6,.9,r.y);return mix(vec3(.03,.035,.05),vec3(.20,.23,.32),u);}
-vec3 envb(vec3 r){return vec3(.95,.97,1.)*smoothstep(-.1,-.85,r.z);}
-vec3 envs(vec3 r){vec3 c=vec3(1.,.98,.95)*1.25*smoothstep(.80,.96,dot(r,normalize(vec3(-.55,.62,.56))));
- c+=vec3(.9,.95,1.)*.70*smoothstep(.90,.985,dot(r,normalize(vec3(.85,.20,.48))));return c;}
-/* 2.8: faretti e softbox — N·L stretto (niente bleed sul lato opposto), specular meno estremo (stile MeshStandard POC) */
-vec3 lamp(vec3 S,vec3 T,float ci,float co,float I,vec3 col,vec3 n,vec3 V,bool gs,out vec3 sp){
- vec3 Lv=S-vP;float r=length(Lv);vec3 Li=Lv/max(r,1e-4);
- float sf=smoothstep(co,ci,dot(-Li,normalize(T-S))),at=1./(1.+r*r/6.25),nl=max(dot(n,Li),0.);
- float d=nl; /* solo lato illuminato: evita riflessi interni dallo spot inferiore */
- sp=vec3(0.);if(gs&&nl>0.){vec3 h=normalize(Li+V);float s=max(dot(n,h),0.);sp=col*(.70*pow(s,48.)+.22*pow(s,10.))*sf*at*I*smoothstep(0.,.25,nl);}
- return col*I*d*sf*at;}
-vec3 soft(vec3 S,vec3 T,float I,vec3 col,vec3 n,vec3 V,bool gs,out vec3 sp){
- vec3 Lv=S-vP;float r=length(Lv);vec3 Li=Lv/max(r,1e-4);
- float sf=smoothstep(.15,.75,dot(-Li,normalize(T-S))),at=1./(1.+r*r/28.),nl=max(dot(n,Li),0.);
- float d=nl*nl; /* softbox: falloff quadratico, niente backface */
- sp=vec3(0.);if(gs&&nl>0.){vec3 h=normalize(Li+V);float s=max(dot(n,h),0.);sp=col*(.22*pow(s,28.)+.12*pow(s,6.))*sf*at*I*smoothstep(0.,.25,nl);}
- return col*I*d*sf*at;}
-void main(){
- bool lit=(uLU+uLD+uBU+uBD)>0||uMat==1,sm=uSm==1&&uPass!=3,nw=(sm||lit)&&uPass!=3;
- vec2 f0=vec2(0.),d0=vec2(0.);float tp;
- if(sm){fd(uC3+vP.xy*uR3,f0,d0);tp=atan(f0.y,f0.x)/6.2831853;}else tp=atan(vF.y,vF.x)/6.2831853;
- float ma=(uMk>.5&&uPass!=3)?mka(tp):0.;
- if(uPass==0&&vM>uLv)discard;if(uPass==1&&vM<uLv)discard;
- vec4 c=uPass==3?uCol:vec4(vC.rgb,vC.a*uA);
- /* wireframe: solo spigoli, colore di fase del quad, alone scuro; attivo solo se uWire==1 */
- if(uWire==1&&uPass!=3){
-  vec3 dvB=fwidth(vB);vec3 dp=vB/max(dvB,vec3(1e-6));float d=min(min(dp.x,dp.y),dp.z);
-  float eo=1.-smoothstep(uWw,uWw+1.2,d),ei=1.-smoothstep(.4*uWw,.4*uWw+1.,d);
-  if(eo<.02)discard;
-  vec3 wc=mix(vec3(.04,.05,.07),vC.rgb,ei);
-  o=vec4(wc*eo,eo);return;}
- if(nw){
-  float sh=max(vN.w,.05);bool anyL=(uLU+uLD+uBU+uBD)>0;vec3 n;
-  /* 2.8b: tame più ampio vicino agli zeri + metallo stile MeshStandard (metalness≈0.4, roughness≈0.22) */
-  if(sm){float m=max(length(f0),1e-30),dh=uLg>.5?.9*uHs/(log(1.+uMm)*(1.+m)):.9*uHs/uMm;vec2 gm=vec2(dot(d0,f0),d0.x*f0.y-d0.y*f0.x)/m*dh*uR3;
-   /* clamp della pendenza: evita singularità agli zeri senza raddrizzare le punte (che altrimenti beccano tutto lo spot alto) */
-   vec2 gh=gm*1.05;float ghl=length(gh);if(ghl>2.8)gh*=2.8/ghl;
-   vec3 na=normalize(vec3(-gh,1.));if(any(isnan(na))||any(isinf(na)))na=vec3(0.,0.,1.);
-   n=na;}
-  else{float ln=length(vN.xyz);n=ln>1e-3?vN.xyz/ln:vec3(0.,0.,1.);n=normalize(vec3(n.xy*1.05,n.z));}
-  vec3 V=uVw;float facing=dot(n,V);float bk=smoothstep(.12,-.12,facing)*smoothstep(.10,-.30,V.z);
-  /* lato superiore geometrico; se si guarda il retro (sotto), le luci “sopra” non devono accendere le punte */
-  vec3 nTop=n;float seeTop=smoothstep(-0.08,0.12,facing)*smoothstep(-0.12,0.05,V.z);if(facing<0.)n=-n;float nv=max(dot(n,V),0.);
-  vec3 lin,L=vec3(1.),sp=vec3(0.);
-  if(!anyL&&!sm){lin=pow(mix(vC.rgb,uMc*sh,ma),vec3(2.2));}
-  else{vec3 b0=(sm&&uBase==0)?pc(tp):min(vC.rgb/sh,vec3(1.));b0=mix(b0,uMc,ma);lin=pow(b0,vec3(2.2));
-   if(anyL){L=vec3(.38+.18*(n.z*.5+.5));vec3 s1;
-    if(uLU==1){L+=seeTop*lamp(uSP,uST,.766,.17,1.20*uIn.x,vec3(1.,.96,.88),n,V,uMat==1,s1);sp+=seeTop*s1;}
-    if(uLD==1){vec3 Lv=uDP-vP;float under=smoothstep(-0.1,0.18,-dot(nTop,normalize(Lv)));
-     L+=under*lamp(uDP,uDT,.866,.34,1.25*uIn.y,vec3(.80,.90,1.),n,V,uMat==1,s1);sp+=under*s1;}
-    if(uBU==1){L+=seeTop*soft(uBP,uBT,1.10*uIn.z,vec3(1.,.97,.92),n,V,uMat==1,s1);sp+=seeTop*s1;}
-    if(uBD==1){vec3 Lv=uEP-vP;float under=smoothstep(-0.1,0.18,-dot(nTop,normalize(Lv)));
-     L+=under*soft(uEP,uET,1.10*uIn.w,vec3(.88,.94,1.),n,V,uMat==1,s1);sp+=under*s1;}}
-   else L=vec3(.75+.25*abs(n.z));}
-  /* metallo: riduce la diffusa e tinge specular/env con l'albedo (metalness 0.40) */
-  float metal=uMat==1?0.40:0.0;
-  vec3 diff=lin*(1.-metal);
-  vec3 lt=diff*L;
-  if(uMat==1){vec3 R=reflect(-V,n),rr=vec3(dot(R,uRt),dot(R,uUp),dot(R,V));float w=pow(1.-nv,3.5),fr=.04+.96*w;
-   vec3 se=envg(rr)*(.10+.42*fr)+envs(rr)*(.70*w)+envb(rr)*(bk*.40*pow(1.-nv,2.0));
-   /* riflesso metallico colorato dall'albedo + specular delle luci */
-   vec3 F0=mix(vec3(.04),lin,metal);
-   lt+=se*F0*(0.55+0.45*metal);
-   lt+=sp*(0.65+1.1*metal)*mix(vec3(1.),lin,metal*0.85);}
-  /* riempimento minimo anti-macchia nelle valli */
-  lt=max(lt,lin*0.12);
-  lt=clamp(lt,0.,1.);vec3 q=pow(lt,vec3(1./2.2));q=mix(q,q*q*(3.-2.*q),.12);c.rgb=q;
- } else if(uPass!=3&&ma>0.){c.rgb=mix(vC.rgb,uMc*max(vN.w,.05),ma);}
- o=vec4(c.rgb*c.a,c.a);}`;
-const VSL=`#version 300 es
-precision highp float;
-layout(location=0) in vec3 aA;layout(location=1) in vec3 aB;layout(location=2) in vec2 aS;
-${SCAM}
-uniform float uHw;
-void main(){vec4 ca=cp(aA),cb=cp(aB);vec2 sz=uScr.xy*.5,pa=ca.xy/ca.w*sz,pb=cb.xy/cb.w*sz,dd=pb-pa;float l=length(dd);
-vec2 t=l>1e-4?dd/l:vec2(1.,0.),n=vec2(-t.y,t.x);bool e=aS.y>.5;vec4 c=e?cb:ca;vec2 off=n*aS.x*uHw+t*(e?uHw:-uHw);
-gl_Position=vec4(c.xy+off/sz*c.w,c.z,c.w);}`;
-const FSL=`#version 300 es
-precision highp float;
-uniform vec4 uCol;out vec4 o;void main(){o=vec4(uCol.rgb*uCol.a,uCol.a);}`;
-/* wireframe a linee (stile Three.js MeshBasic wireframe): spigoli colorati, niente fwidth */
-const VSW=`#version 300 es
-precision highp float;
-layout(location=0) in vec3 aP;layout(location=1) in vec3 aC;
-${SCAM}
-out vec3 vC;
-void main(){gl_Position=cp(aP);vC=aC;}`;
-const FSW=`#version 300 es
-precision highp float;
-in vec3 vC;out vec4 o;void main(){o=vec4(vC,1.);}`;
 const setGL3=(on,why)=>{$('w3').classList.toggle('nogl3d',!on);$('cap3g').textContent=on?'':` Vista 3D su Canvas 2D (${why}): funziona, ma è più lenta; superficie liscia, luci, materiale lucido e marcatori di fase non sono disponibili.`;for(const id of['p-sm','p-mt','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'])$(id).disabled=!on;if(on&&typeof syncWireUI==='function')syncWireUI()};
 function initSG(){sgErr='';try{
  const g=sgl.getContext('webgl2',{antialias:true,alpha:true,depth:true,premultipliedAlpha:true,failIfMajorPerformanceCaveat:true});
@@ -693,57 +562,15 @@ const resetView=()=>{vcx=vcy=0;vs=R;tw=null;rx=null};
 /* ===== Coefficienti complessi, conversioni, nuovo editor di f(z) (bozza + conferma) ===== */
 const hasIm=()=>KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&half){half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
-const cmul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
-const sortR=a=>a.sort((p,q)=>p[0]-q[0]||q[1]-p[1]);
-const effDeg=(Kr,Ki)=>{for(let k=8;k>=1;k--)if(Math.hypot(Kr[k],Ki[k])>=1e-12)return k;return 0};
-const coList=(Kr,Ki)=>{const n=effDeg(Kr,Ki),a=[];for(let k=n;k>=0;k--)a.push([Kr[k],Ki[k]]);return a};
-function rtsC(co){const n=co.length-1;if(n<1)return[];const real=co.every(c=>c[1]===0),lr=co[0][0],li=co[0][1],ld=lr*lr+li*li,
- b=co.map(c=>[(c[0]*lr+c[1]*li)/ld,(c[1]*lr-c[0]*li)/ld]),r0=.6*(1+Math.max(...b.slice(1).map(c=>Math.hypot(c[0],c[1]))));
- const z=[...Array(n)].map((_,k)=>[r0*Math.cos(TAU*k/n+.4),r0*Math.sin(TAU*k/n+.4)]);
- for(let it=0;it<500;it++){let md=0;for(let i=0;i<n;i++){let pr=1,pi=0;for(let k=1;k<=n;k++){const t=pr*z[i][0]-pi*z[i][1]+b[k][0];pi=pr*z[i][1]+pi*z[i][0]+b[k][1];pr=t}
-  let qr=1,qi=0;for(let j=0;j<n;j++)if(j!==i){const dx=z[i][0]-z[j][0],dy=z[i][1]-z[j][1],t=qr*dx-qi*dy;qi=qr*dy+qi*dx;qr=t}
-  const dd=qr*qr+qi*qi||1e-30,sx=(pr*qr+pi*qi)/dd,sy=(pi*qr-pr*qi)/dd;z[i][0]-=sx;z[i][1]-=sy;md=Math.max(md,Math.hypot(sx,sy))}if(md<1e-13)break}
- return sortR(z.map(([x,y])=>real&&Math.abs(y)<1e-6?[x,0]:[x,y]))}
-/* 2.5: pagine radice {a:radice, m} + coefficiente globale K unico (A) -> coefficienti: f = A·∏(z−aᵢ)^mᵢ; il coefficiente direttivo è A */
-function expandPages(pages,A){let c=[[1,0]],M=A?A.slice():[1,0];for(const q of pages){for(let j=0;j<q.m;j++){const n=Array.from({length:c.length+1},()=>[0,0]);c.forEach((v,k)=>{n[k+1][0]+=v[0];n[k+1][1]+=v[1];const t=cmul(q.a,v);n[k][0]-=t[0];n[k][1]-=t[1]});c=n}}
- c=c.map(v=>cmul(v,M));const Kr=Array(9).fill(0),Ki=Array(9).fill(0);c.forEach((v,k)=>{Kr[k]=v[0];Ki[k]=v[1]});
- const sc=Math.max(...Kr.map((v,k)=>Math.hypot(v,Ki[k])));for(let k=0;k<9;k++)if(Math.abs(Ki[k])<=1e-13*sc)Ki[k]=0;return[Kr,Ki]}
 const clonePages=p=>p.map(q=>({a:q.a.slice(),m:q.m}));
 const leadOf=(Kr,Ki)=>{const n=effDeg(Kr,Ki);return[Kr[n],Ki[n]]};
-/* 2.5: vero se B = λ·A con λ complesso ≠ 1 (stesse radici, cambia solo il coefficiente globale) */
-function scalarMult(Ar,Ai,Br,Bi){const n=effDeg(Ar,Ai);if(n!==effDeg(Br,Bi))return false;const o=[Ar[n],Ai[n]],p=[Br[n],Bi[n]],d=o[0]*o[0]+o[1]*o[1];if(!d)return false;
- const l=[(p[0]*o[0]+p[1]*o[1])/d,(p[1]*o[0]-p[0]*o[1])/d];let sc=0,e=0;for(let k=0;k<9;k++){sc=Math.max(sc,Math.hypot(Br[k],Bi[k]));const t=cmul(l,[Ar[k],Ai[k]]);e=Math.max(e,Math.hypot(t[0]-Br[k],t[1]-Bi[k]))}
- return e<=1e-9*sc&&!(Math.abs(l[0]-1)<1e-12&&Math.abs(l[1])<1e-12)}
-const flatten=p=>p.flatMap(q=>Array.from({length:q.m},()=>q.a.slice()));
-/* radici (con ripetizioni) -> pagine {a,m}; il coefficiente globale K = cₙ (coefficiente direttivo). Due radici vicine si fondono solo se il polinomio ricostruito con la radice unica si discosta dall’originale non più del doppio dello scarto già presente nelle radici non fuse (+1e-12 relativo): compatibilità numerica, non prova di molteplicità esatta; nei casi dubbi restano pagine separate */
-function groupRoots(R0,Kr,Ki){const n=R0.length;if(!n)return[];const lead=[Kr[n],Ki[n]],pg=L=>L.map(([a,m])=>({a,m})),
- res=L=>{const[A,B]=expandPages(pg(L),lead);let d=0,s=0;for(let k=0;k<9;k++){d=Math.max(d,Math.hypot(A[k]-Kr[k],B[k]-Ki[k]));s=Math.max(s,Math.hypot(Kr[k],Ki[k]))}return d/s};
- let L=R0.map(r=>[r.slice(),1]);const lim=2*res(L)+1e-12;
- for(let i=0;i<L.length;i++){for(let j=i+1;j<L.length;){const a=L[i],b=L[j];
-  if(Math.hypot(a[0][0]-b[0][0],a[0][1]-b[0][1])<1e-3*(1+Math.hypot(a[0][0],a[0][1]))){const m=a[1]+b[1],T=L.slice();T[i]=[[(a[0][0]*a[1]+b[0][0]*b[1])/m,(a[0][1]*a[1]+b[0][1]*b[1])/m],m];T.splice(j,1);if(res(T)<=lim){L=T;continue}}j++}}
- return pg(L)}
 const getFact=()=>FACT;
 function analyze(){if(AV===FV)return;AV=FV;if(!AHOLD)RYH=null;const co=coList(K,KJ),n=co.length-1;
  FACT=SEEDP||groupRoots(SEED||rtsC(co),K,KJ);FA=SEEDP&&SEEDA?SEEDA.slice():[K[n],KJ[n]];SEED=null;SEEDP=null;SEEDA=null;RT=flatten(FACT);
  const cr=n>1?rtsC(co.slice(0,-1).map((c,k)=>[c[0]*(n-k),c[1]*(n-k)])):[];
  CX=hasIm()?[]:cr.filter(r=>r[1]===0).map(r=>{const x=r[0],h=1e-3,s=F(x-h,0)[0]+F(x+h,0)[0]-2*F(x,0)[0];return{x,y:F(x,0)[0],t:s<-1e-9?'max':s>1e-9?'min':'flesso'}});
  CV=[...new Set(cr.map(r=>mod(r[0],r[1]).toFixed(4)))].map(Number).filter(v=>v>1e-6).sort((p,q)=>p-q)}
-/* Coefficienti mostrati nella formula (solo testo: K/KJ non vengono modificati): 3 cifre significative nell'intestazione (forma normale e fattorizzata, 2.9; fmtCoef(x,d) accetta d, default 6), zeri finali eliminati, separatore decimale solo se serve; notazione scientifica sotto 1e-4 e da 1e7, così un coefficiente non nullo non appare mai come 0. L'export JSON e il testo dell'editor (polyText) hanno la loro precisione (9 cifre) per restare identici a prima. */
-function fmtCoef(x,d=6){const v=Math.abs(x);if(v===0||!isFinite(v))return String(v);const r=+v.toPrecision(d);if(r<1e-4||r>=1e7){const[m,e]=r.toExponential().split('e'),n=+e;return m+'·10<sup>'+(n<0?'−':'')+Math.abs(n)+'</sup>'}return String(r)}
-function normHTML(){let s='';
- for(let k=8;k>=0;k--){const a=K[k],b=KJ[k],ra=Math.abs(a)>=1e-12,rb=Math.abs(b)>=1e-12;if(!ra&&!rb)continue;
-  const ca=fmtCoef(a,3),cb=fmtCoef(b,3),zp=k===0?'':k===1?'z':`z<sup>${k}</sup>`,im=cb==='1'?'':cb,dot=k?'·':'';let sg=null,t;
-  if(!rb){sg=a<0;t=(k>0&&ca==='1'?'':ca+(k&&ca.includes('<sup>')?'·':''))+zp}
-  else if(!ra){sg=b<0;t=im+'i'+dot+zp}
-  else t=`(${a<0?'−':''}${ca} ${b<0?'−':'+'} ${im}i)`+dot+zp;
-  s+=s?(sg===null?' + ':sg?' − ':' + ')+t:(sg?'−':'')+t}
- return s}
-/* 2.5: forma fattorizzata A·(z−r₁)^m₁·…; H=true: HTML per l'intestazione, H=false: testo analizzabile (TXT). Parti prossime a zero (1e-7 relativo al modulo della radice) mostrate come zero */
-function factStr(A,pg,H){const nf=H?v=>fmtCoef(v,3):fnum,one=t=>t==='1'?'':t,ra=Math.abs(A[0])>=1e-12,rb=Math.abs(A[1])>=1e-12,cz=(x,m)=>Math.abs(x)<1e-7*Math.max(1,m)?0:x;let c;
- if(!ra&&!rb)c='0·';else if(!rb)c=Math.abs(A[0]-1)<1e-12?'':Math.abs(A[0]+1)<1e-12?'−':(A[0]<0?'−':'')+nf(A[0])+'·';
- else if(!ra)c=(A[1]<0?'−':'')+one(nf(A[1]))+'i·';else c=`(${A[0]<0?'−':''}${nf(A[0])} ${A[1]<0?'−':'+'} ${one(nf(A[1]))}i)·`;
- const rs=r=>{const m=Math.hypot(r[0],r[1]),x=cz(r[0],m),y=cz(r[1],m);if(!x&&!y)return'z';if(!y)return`(z ${x<0?'+':'−'} ${nf(x)})`;if(!x)return`(z ${y<0?'+':'−'} ${one(nf(y))}i)`;return`(z − (${x<0?'−':''}${nf(x)} ${y<0?'−':'+'} ${one(nf(y))}i))`};
- return c+pg.map(q=>rs(q.a)+(q.m>1?(H?`<sup>${q.m}</sup>`:'^'+q.m):'')).join('·')}
+const normHTML=()=>normHTMLk(K,KJ);
 function fzText(){if(FZF)analyze();const fz=FZF&&FACT&&FACT.length,s=fz?factStr(FA,FACT,true):normHTML();
  $('fz').innerHTML='<button type="button" class="fzo" id="fzo" title="Apri o chiudi il pannello f(z)" aria-label="Apri o chiudi il pannello f(z)">f(z)</button> = <span class="fzf" id="fzf" role="button" tabindex="0" title="'+(fz?'Clic: forma normale (sviluppata)':'Clic: forma fattorizzata')+'">'+(s||'0')+'</span>'}
 const toggleFZF=()=>{FZF=!FZF;fzText()};
@@ -809,52 +636,9 @@ function edRender(note,force){const D=DR,r=D.mode==='root',tx=D.mode==='text';$(
  edStatus(note,force)}
 
 /* ---- Modalità Testo: parser di polinomi in z con coefficienti complessi ---- */
-class ParseErr extends Error{constructor(m,p){super(m);this.pos=p}}
-function parsePoly(src){const m0=/^\s*f\s*\(\s*z\s*\)\s*=/i.exec(src),N=src.length;let p=m0?m0[0].length:0;
- const SUPM={'⁰':0,'¹':1,'²':2,'³':3,'⁴':4,'⁵':5,'⁶':6,'⁷':7,'⁸':8,'⁹':9},nm=c=>'−–—‐'.includes(c)?'-':'·×⋅∙'.includes(c)?'*':c,
- ws=()=>{while(p<N&&/\s/.test(src[p]))p++},peek=()=>{ws();return p<N?nm(src[p]):''},
- padd=(a,b,sg)=>{const n=Math.max(a.length,b.length),r=[];for(let k=0;k<n;k++){const x=a[k]||[0,0],y=b[k]||[0,0];r.push([x[0]+sg*y[0],x[1]+sg*y[1]])}return fin(r)},
- fin=r=>{if(!r.every(c=>isFinite(c[0])&&isFinite(c[1])))throw new ParseErr('Overflow: un coefficiente supera il campo dei valori rappresentabili',p);return r},
- pmul=(a,b)=>{const r=Array.from({length:a.length+b.length-1},()=>[0,0]);a.forEach((x,i)=>b.forEach((y,j)=>{const t=cmul(x,y);r[i+j][0]+=t[0];r[i+j][1]+=t[1]}));return fin(r)},
- starts=()=>{const c=peek();return c!==''&&/[0-9.,izjIZJ(]/.test(c)};let lastNum=false;
- function ppow(b,e,pos){if(e>16)throw new ParseErr('Esponente troppo grande (massimo 16)',pos);if((b.length-1)*e>64)throw new ParseErr('Grado troppo alto (massimo 8)',pos);let r=[[1,0]];for(let i=0;i<e;i++)r=pmul(r,b);return r}
- function factor(){ws();const pos=p,c=p<N?nm(src[p]):'';let b,isZ=false;lastNum=false;
-  if(/[0-9.,]/.test(c)){const m=/^(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(p));if(!m)throw new ParseErr('Numero non valido',p);const v=parseFloat(m[0].replace(',','.'));if(!isFinite(v))throw new ParseErr('Numero troppo grande («'+m[0]+'»): fuori dal campo dei valori rappresentabili',p);p+=m[0].length;b=[[v,0]];lastNum=true}
-  else if(/[ijIJ]/.test(c)){p++;b=[[0,1]]}
-  else if(c==='z'||c==='Z'){p++;isZ=true;b=[[0,0],[1,0]]}
-  else if(c==='('){p++;b=expr();if(peek()!==')')throw new ParseErr('Parentesi non chiusa',pos);p++}
-  else if(c==='')throw new ParseErr('Espressione incompleta: atteso un termine',p);
-  else if(c===')')throw new ParseErr('Parentesi chiusa senza apertura',p);
-  else if(c==='=')throw new ParseErr('Un solo segno = ammesso: lascia una sola forma del polinomio',p);
-  else throw new ParseErr('Carattere non riconosciuto «'+src[p]+'»',p);
-  const rest=src.slice(p);let e=null,m,ep=p;
-  /* 2.4: un esponente seguito subito da «.» o «,» è decimale (z^2.5): errore, niente lettura «z² · 0.5» */
-  const intExp=()=>{if(/^[.,]/.test(src.slice(p)))throw new ParseErr('Esponente non intero: ammessi solo esponenti interi ≥ 0 (es. z^2)',ep)};
-  if(isZ&&(m=/^\d+/.exec(rest))){e=+m[0];p+=m[0].length;intExp()}
-  else if((m=/^[⁰¹²³⁴⁵⁶⁷⁸⁹]+/.exec(rest))){e=+[...m[0]].map(ch=>SUPM[ch]).join('');p+=m[0].length;intExp()}
-  else if((m=/^\s*\^\s*(\d+)/.exec(rest))){e=+m[1];p+=m[0].length;intExp()}
-  else if((m=/^\s*\^\s*[-−]/.exec(rest)))throw new ParseErr('Esponente negativo non ammesso (solo polinomi)',p+m[0].length-1);
-  else if((m=/^\s*\^/.exec(rest)))throw new ParseErr('Esponente non valido: atteso un intero ≥ 0',p+m[0].length);
-  return e===null?b:ppow(b,e,pos)}
- function term(){let r=factor();for(;;){const c=peek();if(c==='*'){p++;r=pmul(r,factor())}else if(starts()){if(lastNum&&/[0-9.,]/.test(c))throw new ParseErr('Due numeri consecutivi: manca un operatore',p);r=pmul(r,factor())}else break}return r}
- function expr(){let sg=1;while(peek()==='+'||peek()==='-'){if(peek()==='-')sg=-sg;p++}let r=term();if(sg<0)r=r.map(x=>[-x[0],-x[1]]);
-  for(;;){const c=peek();if(c!=='+'&&c!=='-')break;p++;let s2=c==='-'?-1:1;while(peek()==='+'||peek()==='-'){if(peek()==='-')s2=-s2;p++}r=padd(r,term(),s2)}return r}
- if(!src.slice(p).trim())throw new ParseErr('Inserisci un polinomio in z',p);
- const r=expr();ws();if(p<N){const c=nm(src[p]);throw new ParseErr(c===')'?'Parentesi chiusa senza apertura':c==='='?'Un solo segno = ammesso: lascia una sola forma del polinomio':'Carattere non riconosciuto «'+src[p]+'»',p)}
- for(let k=r.length-1;k>8;k--)if(Math.hypot(r[k][0],r[k][1])>1e-12)throw new ParseErr('Grado '+k+': supera il massimo consentito (8)',null);
- const Kr=Array(9).fill(0),Ki=Array(9).fill(0);for(let k=0;k<=8&&k<r.length;k++){Kr[k]=r[k][0];Ki[k]=r[k][1]}
- /* 2.4: coefficienti finiti ma tali da mandare in overflow il solver (es. 1e200 z² + 1e200) darebbero radici NaN: si rifiuta prima di aggiornare lo stato */
- if(effDeg(Kr,Ki)>=1&&!rtsC(coList(Kr,Ki)).every(q=>isFinite(q[0])&&isFinite(q[1])))throw new ParseErr('Coefficienti troppo grandi: il calcolo delle radici andrebbe in overflow',null);
- return[Kr,Ki]}
-const fnum=v=>String(+Math.abs(v).toPrecision(9));
 /* 2.5: radici e K della bozza, calcolati dai coefficienti se non ancora coerenti; testo nella forma scelta (D.tf: 'n' normale, 'f' fattorizzata) */
 function ensureRoots(D){if(D.rOK)return;D.solved=rtsC(coList(D.K,D.KJ));D.pages=groupRoots(D.solved,D.K,D.KJ);D.A=leadOf(D.K,D.KJ);D.rOK=true;D.p=0}
 function txtOf(D){if(D.tf!=='f')return polyText(D.K,D.KJ);ensureRoots(D);return D.pages.length?factStr(D.A,D.pages,false):polyText(D.K,D.KJ)}
-function polyText(Kr,Ki){let s='';for(let k=8;k>=0;k--){const a=Kr[k],b=Ki[k],ra=Math.abs(a)>=1e-12,rb=Math.abs(b)>=1e-12;if(!ra&&!rb)continue;const zp=k===0?'':k===1?'z':'z'+k;let sg=null,t;
-  if(!rb){sg=a<0;t=(k>0&&Math.abs(a)===1?'':fnum(a)+(k?'·':''))+zp}
-  else if(!ra){sg=b<0;t=(Math.abs(b)===1?'':fnum(b))+'i'+(k?'·':'')+zp}
-  else t=`(${a<0?'−':''}${fnum(a)} ${b<0?'−':'+'} ${Math.abs(b)===1?'':fnum(b)}i)`+(k?'·':'')+zp;
-  s+=s?(sg===null?' + ':sg?' − ':' + ')+t:(sg?'−':'')+t}return s||'0'}
 function doParse(){const D=DR,ta=$('ed-txt');D.text=ta.value;if(!D.txtEdit&&D.mode==='text'&&D.text===txtOf(D)){edStatus('Testo non modificato: nessuna variazione.');return true}if(D.text.trim().startsWith('{'))return doParseCfg(D.text.trim());
  try{const[Kr,Ki]=parsePoly(D.text);D.txtEdit=false;if(!(Kr.every((v,k)=>v===D.K[k]&&Ki[k]===D.KJ[k]))){D.K=Kr;D.KJ=Ki;touch('coef');D.repl=true}D.t=effDeg(Kr,Ki);const g=effDeg(Kr,Ki);edStatus(g?`Acquisito: grado ${g}.`:'Acquisita una funzione costante.');$('ed-info').textContent='Grado effettivo (bozza): '+g+' (max 8)';return true}
  catch(e){if(!(e instanceof ParseErr))throw e;edStatus(e.message+(e.pos==null?'':` (posizione ${e.pos+1})`),true);if(e.pos!=null){ta.focus();ta.setSelectionRange(e.pos,Math.min(e.pos+1,ta.value.length))}return false}}

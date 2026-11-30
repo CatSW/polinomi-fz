@@ -136,7 +136,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - tests/baseline/Esploratore_di_Polinomi-2.9.html (solo riferimento, non modificare)
 
 ## M2 - Nucleo e moduli puri
-<next_task>
+
 ### T2.1 - S2 Moduli puri con test Node (R2)
 - **Rischio**: R2
 - **Obiettivo**: Estrarre i quattro moduli puri (`core/poly-math.js`, `text/poly-text.js`, `shared/palette.js`, `views/surface3d/shaders.js`). Il legacy li importa. Aggiungere test Node che leggono la sezione `pure` di `tests/golden/golden-2.9.json`.
@@ -173,7 +173,8 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/module-map.md
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/dependency-map-2.9.md
-</next_task>
+
+<next_task>
 ### T2.2 - S3a Nucleo: kernel e state (R3)
 - **Rischio**: R3
 - **Obiettivo**: Introdurre `core/kernel.js` e `core/state.js` secondo il contratto (bus, requestDraw, registri, state, setPoly, patch, getAnalysis, history). Il legacy continua a funzionare senza usarle ancora in modo massiccio. Test Node sul nucleo. `tools/check_deps.py` v0 operativo.
@@ -211,7 +212,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ### T2.3 - S3b Codemod sui globali (R3)
 - **Rischio**: R3
 - **Obiettivo**: Codemod AST (acorn + eslint-scope o equivalente) che riscrive i 465 globali di stato verso i percorsi di `state`. `setPoly()` sostituisce `FV++`. Al termine nessun global di stato residuo nel legacy; golden verdi.
@@ -503,7 +504,6 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **File toccati**:
   - `src/legacy.js` (rimozione)
   - `src/main.js` (bootstrap completo)
-  - `tools/make_standalone.py` (versione finale)
   - `Changelog.md` (o `Documentation/Changelog.md`) — solo delta 3.0
   - README / Guida (senza riferimenti AI/workflow)
   - Eventuali docs finali
