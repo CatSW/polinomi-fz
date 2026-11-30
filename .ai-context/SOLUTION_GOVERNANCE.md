@@ -1,15 +1,15 @@
 ---
 title: SOLUTION_GOVERNANCE - polinomi-fz
 solution: polinomi-fz
-updated: 2026-11-29
+updated: 2026-11-30
 workflow: TDM 1.0
 ---
 # Esploratore di polinomi f(z) - Solution Governance
 
 ## Identity
 - Solution: polinomi-fz (app a file singolo 2.9 → versione modulare 3.0)
-- EntryFile: `Esploratore_di_Polinomi.html` (nome invariabile: URL GitHub Pages e link `#v=` già condivisi)
-- DefaultChangeLogPath: `Changelog.md`
+- EntryFile: `Esploratore_di_Polinomi.html` (nome invariabile: URL GitHub Pages e link `#v=` già condivisi). Dal T1.2 è solo entry (markup + `css/base.css` + `<script type="module" src="src/legacy.js">`): serve http, non parte da `file://`.
+- DefaultChangeLogPath: `Documentation/Changelog.md`
 
 ## Active Plan
 - File: `.ai-context/Piano-Multi-Task.md`
@@ -43,6 +43,8 @@ workflow: TDM 1.0
 - Le impronte dei canvas sono legate al browser: con browser diverso dal golden il riferimento si ricattura dalla baseline (automatico).
 - Test in sandbox (server locale + Playwright) prima di consegnare. Script in Python; header standard del progetto in JS e Python.
 - I ZIP di consegna non toccano `.ai-context` salvo richiesta esplicita dell'utente.
+- Server locale per ogni prova: `python -m http.server 8000` dalla root. Check modulare: `python tools/capture_golden.py --check --app http://localhost:8000/Esploratore_di_Polinomi.html` (sezione `pure` saltata finché non esistono `tests/unit`; con browser diverso dal golden layout, impronte e console si ricatturano dalla baseline).
+- `tools/make_standalone.py` (HTML unico per `file://`) esiste ma è fuori flusso: non serve e non si consegna. Output in `dist/` (ignorato da git).
 
 ## Token Discipline (skills & governance)
 - Skills carry zero explanatory prose: only what the LLM needs to work with

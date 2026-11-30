@@ -16,6 +16,19 @@ workflow: TDM 1.0
 - Invarianti, livelli e regole di verifica: `SOLUTION_GOVERNANCE.md`. Contratto del nucleo: `.ai-context/docs/core-contract.md`.
 - Ogni task lascia l'app funzionante e `python tools/capture_golden.py --check` verde.
 
+---
+
+## test 
+
+python -m http.server 8000
+python tools/capture_golden.py --check --app http://localhost:8000/Esploratore_di_Polinomi.html
+
+Il server deve restare attivo durante il check.
+Da http link_prefix non è confrontabile con il golden, perché il link condiviso usa l’origine corrente invece di SHARE_BASE. Lo script lo neutralizza e lo scrive nel report (json/link_prefix: neutralizzato).
+La sezione pure resta saltata, per le funzioni non più globali. Finché non ci sono i test in tests/unit, le funzioni pure non hanno copertura automatica sulla versione modulare.
+
+---
+
 ## 3. Milestones and Tasks
 
 ## M1 - Baseline e estrazione meccanica
@@ -83,7 +96,6 @@ workflow: TDM 1.0
 - **Extra Startup Files**:
   - README.md
 
-<next_task>
 ### T1.2 - S1 Estrazione meccanica (R2)
 - **Rischio**: R2
 - **Obiettivo**: Verificare che il monolite 2.9 funzioni in strict mode. Poi estrarre CSS in `css/`, JS identico in `src/legacy.js` caricato con `type="module"`, mantenere `Esploratore_di_Polinomi.html` come entry point (stesso nome). Aggiungere `tools/make_standalone.py` v0. Zero cambiamenti funzionali/visivi.
@@ -122,9 +134,9 @@ workflow: TDM 1.0
 - **Extra Startup Files**:
   - .ai-context/docs/dependency-map-2.9.md
   - tests/baseline/Esploratore_di_Polinomi-2.9.html (solo riferimento, non modificare)
-</next_task>
-## M2 - Nucleo e moduli puri
 
+## M2 - Nucleo e moduli puri
+<next_task>
 ### T2.1 - S2 Moduli puri con test Node (R2)
 - **Rischio**: R2
 - **Obiettivo**: Estrarre i quattro moduli puri (`core/poly-math.js`, `text/poly-text.js`, `shared/palette.js`, `views/surface3d/shaders.js`). Il legacy li importa. Aggiungere test Node che leggono la sezione `pure` di `tests/golden/golden-2.9.json`.
@@ -161,7 +173,7 @@ workflow: TDM 1.0
   - .ai-context/docs/module-map.md
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/dependency-map-2.9.md
-
+</next_task>
 ### T2.2 - S3a Nucleo: kernel e state (R3)
 - **Rischio**: R3
 - **Obiettivo**: Introdurre `core/kernel.js` e `core/state.js` secondo il contratto (bus, requestDraw, registri, state, setPoly, patch, getAnalysis, history). Il legacy continua a funzionare senza usarle ancora in modo massiccio. Test Node sul nucleo. `tools/check_deps.py` v0 operativo.

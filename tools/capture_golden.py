@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 1.0 - 2026-11-29
+# Version 1.2 - 2026-11-30
 """Cattura e verifica dei golden dell'Esploratore di polinomi (S0 della 3.0).
 
   capture_golden.py                       cattura dalla baseline 2.9 -> tests/golden/golden-2.9.json
-  capture_golden.py --check [--app FILE]  confronta l'app (default: Esploratore_di_Polinomi.html) col golden
+  capture_golden.py --check [--app FILE|URL]  confronta l'app (default: Esploratore_di_Polinomi.html) col golden;
+                                          con URL http(s) (es. python -m http.server) prova la versione modulare
   capture_golden.py --repeat              cattura due volte e misura la ripetibilita' (nessuna scrittura)
 
 Sezioni: pure (funzioni pure, solo app con i globali del monolite), json (export/import/link #v=),
@@ -299,12 +300,12 @@ def sec_fingerprints(browser, url, results):
 
 
 def capture(app_path, only=None):
-    url = Path(app_path).resolve().as_uri()
+    url = str(app_path) if str(app_path).startswith(("http://", "https://")) else Path(app_path).resolve().as_uri()
     errors = []
     with sync_playwright() as p:
         br = p.chromium.launch(args=CHROME_ARGS)
         ver = br.version
-        g = {"meta": {"app": Path(app_path).name, "browser": ver, "platform": platform.system(),
+        g = {"meta": {"app": Path(str(app_path)).name, "browser": ver, "platform": platform.system(),
                       "script": "capture_golden.py 1.0", "tolerance": TOL}}
         for name, fn in (("pure", sec_pure), ("json", sec_json), ("layout", sec_layout),
                          ("fingerprints", sec_fingerprints)):
@@ -425,28 +426,36 @@ def main():
         L += [f"golden scritto: {a.golden}", f"browser: {g['meta']['browser']}", f"console: {g['console'] or 'pulita'}"]
         report(L)
         return 0
-    app = Path(a.app) if a.app else APP
+    is_url = bool(a.app) and a.app.startswith(("http://", "https://"))
+    app = a.app if is_url else (Path(a.app) if a.app else APP)
+    app_name = Path(a.app).name if is_url else app.name
     gold = json.loads(Path(a.golden).read_text(encoding="utf-8"))
     cur = capture(app)
     bad = []
+    if is_url:      # da http il link condiviso usa l'origine corrente invece di SHARE_BASE: non confrontabile
+        cur["json"]["link_prefix"] = gold["json"]["link_prefix"]
+        L.append("json/link_prefix: neutralizzato (app servita via http)")
     if cur["pure"] is None:
         L.append("pure: SALTATA (app senza i globali del monolite: la copre tests/unit)")
     else:
         bad += diff_pure(gold["pure"], cur["pure"], TOL["pure_rel"])
     bad += diff_json(gold["json"], cur["json"])
-    for k, v in gold["layout"].items():
+    ref_layout, ref_fp, ref_console = gold["layout"], gold["fingerprints"], set(gold["console"])
+    if gold["meta"]["browser"] != cur["meta"]["browser"] or gold["meta"]["platform"] != cur["meta"]["platform"]:
+        L.append(f"layout, impronte, console: browser diverso dal golden ({gold['meta']['browser']} / {cur['meta']['browser']}): riferimento ricatturato dalla baseline 2.9")
+        rb = capture(BASELINE)
+        ref_layout, ref_fp, ref_console = rb["layout"], rb["fingerprints"], set(rb["console"])
+    for k, v in ref_layout.items():
         v = {x: y for x, y in v.items() if x != "guide"}          # la didascalia «Guida - Ver. X» cambia con APPV
         cv = {x: y for x, y in cur["layout"][k].items() if x != "guide"}
         if v != cv:
             bad.append(f"layout/{k}: {json.dumps(v)} != {json.dumps(cv)}")
-    ref = gold["fingerprints"]
-    if gold["meta"]["browser"] != cur["meta"]["browser"] or gold["meta"]["platform"] != cur["meta"]["platform"]:
-        L.append(f"impronte: browser diverso dal golden ({gold['meta']['browser']} / {cur['meta']['browser']}): riferimento ricatturato dalla baseline 2.9")
-        ref = capture(BASELINE, only=("fingerprints",))["fingerprints"]
-    fb, worst = diff_fp(ref, cur["fingerprints"])
+    fb, worst = diff_fp(ref_fp, cur["fingerprints"])
     bad += fb
-    bad += ["console: " + e for e in cur["console"]]
-    L += [f"CHECK {app.name} contro {Path(a.golden).name}", f"scarto massimo impronte: {worst}",
+    nc = lambda e: re.sub(r"0x[0-9a-fA-F]+", "0x?", e)          # gli indirizzi del contesto GL cambiano a ogni esecuzione
+    known = {nc(e) for e in ref_console}
+    bad += ["console: " + e for e in cur["console"] if nc(e) not in known]
+    L += [f"CHECK {app_name} contro {Path(a.golden).name}", f"scarto massimo impronte: {worst}",
           f"differenze: {len(bad)}"] + bad + ["OK" if not bad else "FALLITO"]
     report(L)
     return 0 if not bad else 1
