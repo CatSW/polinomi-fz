@@ -212,7 +212,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
 
-<next_task>
+
 ### T2.3 - S3b Codemod sui globali (R3)
 - **Rischio**: R3
 - **Obiettivo**: Codemod AST (acorn + eslint-scope o equivalente) che riscrive i 465 globali di stato verso i percorsi di `state`. `setPoly()` sostituisce `FV++`. Al termine nessun global di stato residuo nel legacy; golden verdi.
@@ -251,9 +251,9 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   
 - **Extra Startup Files**:
 .ai-context/docs/parity-checklist.md
-</next_task>
-## M3 - Viste
 
+## M3 - Viste
+<next_task>
 ### T3.1 - S4 section (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `views/section/` (stato, disegno, servizio di lettura per 3D e piano). Golden + e2e sezione verdi.
@@ -287,7 +287,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ### T3.2 - S5 plane (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `views/plane/` con `addOverlay()` al posto del monkey-patch di `drawPlan`. Golden + e2e piano verdi.
