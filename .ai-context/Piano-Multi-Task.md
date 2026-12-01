@@ -2,7 +2,7 @@
 title: Piano Multi-Task Esploratore f(z) 3.0 - Modularizzazione
 solution: polinomi-fz
 release_target: Esploratore di polinomi 3.0
-updated: 2026-11-29
+updated: 2026-12-01
 status: IN_PROGRESS
 workflow: TDM 1.0
 ---
@@ -174,7 +174,6 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/dependency-map-2.9.md
 
-<next_task>
 ### T2.2 - S3a Nucleo: kernel e state (R3)
 - **Rischio**: R3
 - **Obiettivo**: Introdurre `core/kernel.js` e `core/state.js` secondo il contratto (bus, requestDraw, registri, state, setPoly, patch, getAnalysis, history). Il legacy continua a funzionare senza usarle ancora in modo massiccio. Test Node sul nucleo. `tools/check_deps.py` v0 operativo.
@@ -212,7 +211,8 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-</next_task>
+
+<next_task>
 ### T2.3 - S3b Codemod sui globali (R3)
 - **Rischio**: R3
 - **Obiettivo**: Codemod AST (acorn + eslint-scope o equivalente) che riscrive i 465 globali di stato verso i percorsi di `state`. `setPoly()` sostituisce `FV++`. Al termine nessun global di stato residuo nel legacy; golden verdi.
@@ -248,7 +248,10 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
   - .ai-context/docs/dependency-map-2.9.md
-
+  
+- **Extra Startup Files**:
+.ai-context/docs/parity-checklist.md
+</next_task>
 ## M3 - Viste
 
 ### T3.1 - S4 section (R3)

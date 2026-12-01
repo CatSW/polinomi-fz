@@ -35,15 +35,16 @@ workflow: TDM 1.0
 - Contratto del nucleo: `.ai-context/docs/core-contract.md`; mappa dei moduli: `.ai-context/docs/module-map.md`. Ogni modulo ha l'intestazione di contratto (≤ 20 righe).
 - Livelli: L0 puri · L1 `kernel`,`state` · L2 moduli di funzione (non importano mai un altro L2: eventi, stato, servizi) · L3 `main.js`.
 - Sottoinsieme ES stretto: solo `import {…}`/`export` nominali, niente default export, cicli, `await` di primo livello, `Proxy`. Nessun modulo oltre ~30 KB. Percorsi caldi (mesh, sezione, `F`) senza eventi.
+- I moduli puri non leggono globali: `F(Kr,Ki,x,y)` e `normHTML(Kr,Ki)` ricevono i coefficienti; `legacy.js` li avvolge finché esiste.
 - Verifica strutturale: `tools/check_deps.py`.
 
 ## Verifica e consegna
 - Baseline immutabile: `tests/baseline/Esploratore_di_Polinomi-2.9.html`. Golden: `tests/golden/golden-2.9.json`. `.gitattributes` li protegge (`-text`): ricatturare senza conversioni di fine riga.
-- Prima di ogni consegna: `python tools/capture_golden.py --check` verde (richiede `pip install playwright pillow` e `playwright install chromium`); `node --test tests/unit` per i moduli puri.
+- Prima di ogni consegna: `python tools/check_deps.py` verde; `node --test "tests/unit/*.test.mjs"` per i moduli puri; `python tools/capture_golden.py --check` verde (richiede `pip install playwright pillow` e `playwright install chromium`; con l'app modulare serve il comando con `--app` qui sotto).
 - Le impronte dei canvas sono legate al browser: con browser diverso dal golden il riferimento si ricattura dalla baseline (automatico).
 - Test in sandbox (server locale + Playwright) prima di consegnare. Script in Python; header standard del progetto in JS e Python.
 - I ZIP di consegna non toccano `.ai-context` salvo richiesta esplicita dell'utente.
-- Server locale per ogni prova: `python -m http.server 8000` dalla root. Check modulare: `python tools/capture_golden.py --check --app http://localhost:8000/Esploratore_di_Polinomi.html` (sezione `pure` saltata finché non esistono `tests/unit`; con browser diverso dal golden layout, impronte e console si ricatturano dalla baseline).
+- Server locale per ogni prova: `python -m http.server 8000` dalla root. Check modulare: `python tools/capture_golden.py --check --app http://localhost:8000/Esploratore_di_Polinomi.html` (sezione pure saltata: la coprono tests/unit; con browser diverso dal golden layout, impronte e console si ricatturano dalla baseline).
 - `tools/make_standalone.py` (HTML unico per `file://`) esiste ma è fuori flusso: non serve e non si consegna. Output in `dist/` (ignorato da git).
 
 ## Token Discipline (skills & governance)

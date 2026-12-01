@@ -52,7 +52,7 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 
 | Modulo | Possiede | Importa | Pubblica |
 |---|---|---|---|
-| `kernel` | bus, registri, `requestDraw`, `$()` | — | `bus, requestDraw, registerView/Tool/Persist, provide/use, $` |
+| `kernel` | bus, registri, `requestDraw`, `$()` | — | `bus, requestDraw, flushDraw, registerView, mountView/unmountView, registerTool, enterTool/leaveTool, registerPersist, listPersist, provide/use, $, css, dpr` |
 | `state` | `state.poly`, analisi, storico | `kernel`, `poly-math` | `state, setPoly, patch, getAnalysis, history` |
 | `poly-math` | algebra | — | funzioni pure |
 | `poly-text` | testo↔polinomio | `poly-math` | funzioni pure |

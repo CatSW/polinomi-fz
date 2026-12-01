@@ -18,6 +18,8 @@ state = {
           layout:string, mobile:boolean, scrollLock:boolean, draftOpen:boolean } // layout / root-tools / editor per chiave
 }
 ```
+Valori iniziali: `poly` a zero (versione 0), `ui` con i default tipizzati, ogni chiave di `s3`/`pl`/`sec` a `null`; li imposta il proprietario al mount (i default del monolite entrano con il codemod). `ui.tool` lo scrive `state` seguendo `tool:changed`.
+
 I nomi corti sono quelli del monolite (`R`, `hs`, `lv`, …) per rendere meccanico il codemod; l'export JSON continua a usare i nomi estesi di `viewState()` (`level`→`lv`, `height`→`hs`, `offset`→`yoff`, `domain`→`polar`, …): la mappa è nello schema.
 
 **Cache di analisi** (non è stato scrivibile): `getAnalysis()` restituisce, memoizzato su `poly.version`:
@@ -28,6 +30,7 @@ I nomi corti sono quelli del monolite (`R`, `hs`, `lv`, …) per rendere meccani
   crit:{ values:number[],                 // CV, valori critici di |f|
          realExtrema:[{x,y,t:'max'|'min'|'flesso'}] } }   // CX, vuoto se coefficienti non reali
 ```
+Calcolata come `analyze()` del monolite (punti critici = radici di f′), pigra: la prima `getAnalysis()` dopo un `setPoly` la produce. Un `seed` vale per una sola analisi ed è copiato. Gli oggetti restituiti sono di sola lettura.
 
 ## 2. Scrittura del polinomio (sostituisce `FV++`)
 
@@ -38,9 +41,9 @@ setPoly({K, KJ}, opts?) -> void
 //         seed?:{ groups, lead },              // suggerimento per l'analisi (SEEDP/SEEDA)
 //         history:boolean }                    // default true; false per anteprime e per undo/redo
 ```
-Effetti, in ordine: copia i coefficienti, `poly.version++`, invalida l'analisi, `emit('poly:changed', {kind, source})`, `requestDraw('all')`. Invarianti: **mai mutare `K`/`KJ` sul posto**; `kind:'preview'` non entra nello storico; un solo `poly:changed` per chiamata.
+Effetti, in ordine: valida (array di 9 numeri finiti, altrimenti lancia senza cambiare nulla), copia i coefficienti, `poly.version++`, invalida l'analisi, `emit('poly:changed', {kind, source})`, `emit('history:changed')` se cambiano `canUndo`/`canRedo`, `requestDraw('all', {rebuild:true, reason:'poly:'+kind})`. Invarianti: **mai mutare `K`/`KJ` sul posto**; un solo `poly:changed` per chiamata.
 
-Storico a 1 livello (come 2.9): `history.undo()`, `history.redo()`, `history.canUndo()`, `history.canRedo()`; evento `history:changed`. Undo/redo di sola `lead` non fa saltare la vista.
+Storico a 1 livello (come 2.9): `history.undo()`, `history.redo()`, `history.canUndo()`, `history.canRedo()`; evento `history:changed` (solo se cambiano i flag). Conserva coefficienti e pagine radice dell'ultimo polinomio non-anteprima. Regole: `preview` e `history:false` non lo toccano né lo contaminano; `root-move` azzera solo il Redo; una scrittura identica non entra; ogni altra scrittura sostituisce lo slot Undo e azzera il Redo. Undo/redo scambiano gli slot, non entrano nello storico e fanno un solo `poly:changed` (`source:'undo'|'redo'`; `kind:'leading'` se il polinomio differisce solo per un fattore scalare, così la vista non salta; altrimenti `'full'`). La parte di vista dello storico del monolite (R, quota, offset…) è dell'editor (S7).
 
 ## 3. Modifica di una fetta altrui
 
@@ -49,6 +52,7 @@ patch(slice:'s3'|'pl'|'sec'|'ui', partial:object, opts?:{source:string}) -> void
 // valida le chiavi, applica, emit('view:changed', {slice, keys, source}), requestDraw(viste interessate)
 ```
 Il proprietario della fetta può scrivere direttamente nel proprio codice caldo, ma deve poi emettere `view:changed`.
+Fetta o chiave sconosciuta: lancia, senza applicazioni parziali. `s3.gfx` si fonde chiave per chiave. Fetta vuota: nessun effetto. `source` di default `'patch'`. Redisegno: `'all'` per `s3`/`pl`/`sec` (prudente, si affina per vista), nessuno per `ui`.
 
 ## 4. Eventi (bus)
 
@@ -71,7 +75,7 @@ Il proprietario della fetta può scrivere direttamente nel proprio codice caldo,
 ```js
 requestDraw(target:'all'|'surface3d'|'plane'|'section', opts?:{rebuild?:boolean, reason?:string}) -> void
 ```
-Coalescente: al più un disegno per vista per frame (`requestAnimationFrame`). `view.draw(reason)` non muta lo stato. Il disegno non è mai chiamato direttamente da altri moduli; sostituisce `drawSurf`, `drawPlan`, `drawReal`, `build`, `size`.
+Coalescente: al più un disegno per vista per frame (`requestAnimationFrame`, `setTimeout` se manca); `reason` = l'ultima richiesta, `rebuild` = OR. Si disegnano solo le viste montate, nell'ordine di registrazione; un `draw` che lancia non ferma le altre (errore su console e `ui:message`). `view.draw(reason, {rebuild})` non muta lo stato. `flushDraw()` esegue subito i disegni in attesa (test). Il disegno non è mai chiamato direttamente da altri moduli; sostituisce `drawSurf`, `drawPlan`, `drawReal`, `build`, `size`.
 
 ## 5. Registri
 
@@ -79,7 +83,7 @@ Coalescente: al più un disegno per vista per frame (`requestAnimationFrame`). `
 registerView(name, {
   mount(ctx),              // ctx = { el, state, bus, $ , registerPersist }; crea/aggancia DOM e risorse GPU
   resize(w, h, dpr),       // chiamato da kernel su size:changed
-  draw(reason),            // idempotente
+  draw(reason, {rebuild}), // idempotente
   dispose?()
 })
 
@@ -96,6 +100,10 @@ registerPersist(key, {
 
 provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza import reciproci
 ```
+- `mountView(name, el, extra?)` chiama `mount(ctx)` con `ctx = {...extra, el, bus, $, registerPersist}` (`main.js` passa `{state}`: il kernel non importa `state`) e avvia l'osservatore di dimensioni: a ogni variazione di `clientWidth`/`clientHeight`/`dpr` chiama `resize(w,h,dpr)`, emette `size:changed` e chiede `requestDraw(name, {reason:'size'})`. `unmountView(name)` ferma l'osservatore e chiama `dispose()`.
+- `enterTool(name, args) -> boolean`: stesso strumento = no-op (true); `canEnter()` falso = false e l'attivo resta; altrimenti `leave()` dell'attivo, `enter(args)` e un solo `tool:changed {from,to}`. `leaveTool()` chiude l'attivo.
+- `listPersist() -> [{key, version, get, set}]` in ordine di registrazione (lo usa `persist`).
+- `use` lancia se il servizio manca; `provide` lancia se esiste già. Utilità: `$(id)`, `css(var)` (cache, `#777` di ripiego), `dpr()`.
 
 ## 6. Servizi (superficie minima per modulo)
 
@@ -114,6 +122,7 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 3. DOM: ogni modulo possiede un prefisso di id e il proprio frammento `.html`; non tocca id altrui.
 4. Persistenza: ogni fetta si registra con `registerPersist`; aggiungere una chiave = aggiungere al proprio `get/set` e allo schema (additivo). I file 2.x devono continuare a caricarsi (`version` si confronta solo sul maggiore).
 5. Sottoinsieme ES stretto (niente default export, niente cicli, niente await di primo livello).
+6. Gli errori di programmazione (chiave o fetta sconosciuta, registrazioni duplicate, firme errate) lanciano: non si ignorano in silenzio.
 
 ## 8. Tabella di conversione dal monolite
 
