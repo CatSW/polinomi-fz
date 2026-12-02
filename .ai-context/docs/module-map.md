@@ -25,8 +25,8 @@ src/
       panel.html / panel.css      6/5
       fallback2d.js               8   drawSurf2D + refCirc, import() solo senza WebGL2
     plane/
-      plane.js                   22   GL bacini, overlay, etichette, pannello Radici, pannello piano, gesti; addOverlay()
-      plane.html                  6
+      plane.js                   17   GL bacini, etichette, overlay, servizio plane (T3.2); gesti, sonda, pannelli e syncPl restano nel legacy fino a S8
+      plane.html                  —   non creato: il markup resta nell'HTML di entry fino a main.js (come section)
     section/
       section.js                 21   stato e disegno sezione/asse reale, servizio di lettura per 3D e piano
       section.html                3

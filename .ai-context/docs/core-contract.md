@@ -109,7 +109,7 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 
 | Servizio | Fornito da | API |
 |---|---|---|
-| `plane` | plane | `toComplex(px,py)->[re,im]`, `fromComplex(re,im)->[px,py]`, `unitPx()`, `addOverlay(fn(ctx,h)) -> remove` (chiamato dopo il disegno base nello stesso frame: sostituisce il monkey-patch di `drawPlan`) |
+| `plane` | plane | `toComplex(clientX,clientY)->[re,im]`, `fromComplex(re,im)->[clientX,clientY]` (coordinate client, come `getBoundingClientRect`), `unitPx()` (px CSS per unità), `addOverlay(fn(ctx,h)) -> remove` con `h={w,h,u,pp,X,Y}`: `ctx` è il canvas 2D del piano, `w`/`h` in px canvas, `u` = dpr, `pp` = px per unità, `X`/`Y` convertono Re/Im in px canvas; chiamato dopo il disegno base nello stesso frame, in ordine di registrazione: sostituisce il monkey-patch di `drawPlan` |
 | `surface3d` | surface3d | `pick(clientX,clientY)->[re,im]|null` (tasto destro / pressione lunga), `rebuild()` |
 | `section` | section | `curve3D()->{pts, roots}` e `plane()->{u,d,thetaDeg}` in sola lettura (il 3D disegna la linea viola da sé) |
 | `editor` | editor | `isOpen()`, `stageRoot([re,im]) -> boolean` (aggiunge alla bozza), `reopen()` |

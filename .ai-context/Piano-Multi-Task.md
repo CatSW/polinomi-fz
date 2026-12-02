@@ -287,7 +287,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-<next_task>
+
 ### T3.2 - S5 plane (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `views/plane/` con `addOverlay()` al posto del monkey-patch di `drawPlan`. Golden + e2e piano verdi.
@@ -318,7 +318,8 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-</next_task>
+- Fatto 02/12/2026. Fuori da T3.2 (restano nel legacy): gesti del piano (pointer/touch/rotella), sonda di Newton, pannello Radici (texts), pannello piano (syncPl), markup. Gli strumenti pick/move/delete si agganciano ora con plane.addOverlay; l'hook del puntatore per i gesti si decide in S8.
+<next_task>
 ### T3.3 - S6a surface3d: mesh, camera, pipeline GL (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `views/surface3d/surface3d.js` (mesh CPU, camera, WebGL2, luci, pick, offset) e `shaders.js` (già puro). Golden + e2e 3D verdi.
@@ -349,7 +350,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ### T3.4 - S6b surface3d: pannello e fallback 2D (R2)
 - **Rischio**: R2
 - **Obiettivo**: Aggiungere `panel.js` + `panel.html/css` e `fallback2d.js` caricato con `import()` solo se manca WebGL2. Golden verdi; fallback verificato forzando assenza WebGL2.

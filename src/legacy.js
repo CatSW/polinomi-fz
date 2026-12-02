@@ -1,11 +1,12 @@
 import {F as evalF,cmul,effDeg,coList,rtsC,expandPages,scalarMult,flatten,groupRoots} from './core/poly-math.js';
 import {ParseErr,parsePoly,polyText,normHTML as normHTMLk,factStr} from './text/poly-text.js';
-import {ok,hsl,PH,MK,MKA,OI} from './shared/palette.js';
+import {ok,hsl,PH,MK,OI} from './shared/palette.js';
 import {VSM,FSM,VSL,FSL,VSW,FSW} from './views/surface3d/shaders.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
 import {use,mountView} from './core/kernel.js';
 import {legacyBridge as SB} from './views/section/section.js';
-/* T2.3: stato → state.*; poly scritto solo da setPoly; analisi da getAnalysis(). T3.1: la sezione (stato, disegno, asse reale) vive in views/section; qui SB = ponte transitorio. */
+import {legacyBridge as PB} from './views/plane/plane.js';
+/* T2.3: stato → state.*; poly scritto solo da setPoly; analisi da getAnalysis(). T3.1: la sezione (stato, disegno, asse reale) vive in views/section; qui SB = ponte transitorio. T3.2: base del piano (GL, griglia, etichette, radici) in views/plane; qui PB = ponte transitorio, gli strumenti si agganciano con addOverlay. */
 
 var DQ={on:false,scale:.5,iter:10,ms:0,ema:0,n:0};function ITeff(){return DQ.on?Math.min(state.pl.IT,DQ.iter):state.pl.IT}function itLabel(){return DQ.on?`anteprima ${Math.round(DQ.scale*100)}% · ${ITeff()} iter · ${DQ.ms.toFixed(0)} ms/frame`:`${state.pl.IT} iterazioni`}
 const $=id=>document.getElementById(id),TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c',ZM=1.26;
@@ -21,6 +22,7 @@ Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
 Object.assign(state.pl,{probe:[.55,.85],vcx:0,vcy:0,vs:1.8});
 let XN,YN,MV,CL,PV=[],Q4,QD=[],HT=[],BD=[],PX,PY,PD,mmax=1,ci=0;
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
+mountView('plane',$('wp'),{state,host:{css:v=>css(v),tf:v=>tf(v),ticks:(a,b)=>ticks(a,b),itEff:()=>ITeff(),bcols:()=>bcols(),path:()=>path,pdot:()=>pdot,pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u)}});
 const CC={},css=v=>CC[v]||(CC[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#777');
 const tr=a=>{a=a.slice();while(a.length>1&&Math.abs(a[0])<1e-12)a.shift();return a};
 const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
@@ -48,44 +50,11 @@ const nearest=(x,y)=>{let b=0,bd=1e9;getAnalysis().roots.forEach((r,k)=>{const d
 function colorAt(x,y){if(state.pl.mode==='dom'){const f=F(x,y);return pcol(Math.atan2(f[1],f[0])/TAU)}
  let px=x,py=y;for(let i=0;i<30;i++){const p=newton(px,py);if(!p)break;px=p[0];py=p[1];if(mod(px,py)<1e-7)break}
  return getAnalysis().roots.length?bcols()[nearest(px,py)]:[.2,.2,.25]}
-const FS=`#version 300 es
-precision highp float;
-uniform vec2 uRes,uC;uniform float uS,uL,uK[9],uKJ[9];uniform vec2 uR[8];uniform vec3 uP[33],uB[8];uniform int uMode,uIter,uBands,uNR;
-${MKA}
-out vec4 o;
-vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
-/* s = sum |c_k||z|^k (Horner sui moduli): scala del rumore di arrotondamento fp32 di f(z) */
-void fd(vec2 z,out vec2 f,out vec2 d,out float s){f=vec2(uK[8],uKJ[8]);d=vec2(0.);float az=length(z);s=length(f);for(int k=7;k>=0;k--){d=cm(d,z)+f;f=cm(f,z)+vec2(uK[k],uKJ[k]);s=s*az+length(vec2(uK[k],uKJ[k]));}}
-vec3 pc(float t){float x=fract(t)*32.;int i=int(x);return mix(uP[i],uP[min(i+1,32)],fract(x));}
-void main(){
- vec2 z0=uC+(gl_FragCoord.xy/uRes*2.-1.)*(uRes/min(uRes.x,uRes.y))*uS,f0,d0;float s0;fd(z0,f0,d0,s0);float m=length(f0);vec3 col;
- if(uMode==0){float tp=atan(f0.y,f0.x)/6.2831853;col=pc(tp);if(uMk>.5)col=mix(col,uMc,mka(tp));if(uBands==1&&length(d0)>1e-9){float g=max(length(d0),1e-12)*2.*uS/min(uRes.x,uRes.y),lg=log2(m+1e-30)*.30103,e=floor(lg),x=exp2((lg-e)*3.321928),p=exp2(e*3.321928),lo=x<2.?1.:x<5.?2.:5.,hi=x<2.?2.:x<5.?5.:10.;
- if((hi-lo)*p/g<10.){lo=1.;hi=10.;}
- float a=smoothstep(4.,10.,(hi-lo)*p/g),u=log(x/lo)/log(hi/lo),dp=min(m-lo*p,hi*p-m)/g;
- col*=mix(1.,.6+.4*u,a);col=mix(col,vec3(1.),a*.5*(1.-smoothstep(1.2,2.6,dp)));col=mix(col,vec3(.08),a*.85*(1.-smoothstep(.5,1.3,dp)));}}
- else{vec2 w=z0,f,d;float it=0.,sn;bool good=false;
-  for(int i=0;i<1000;i++){if(i>=uIter)break;fd(w,f,d,sn);float mm=max(length(f),1e-30);
-   float th=max(1e-5,4e-7*sn),lt=log(th);
-   if(mm<th){good=true;it=float(i)+1.-(lt<-.01?log2(max(log(mm)/lt,1.)):0.);break;}
-   float dd=dot(d,d);if(dd<1e-30)break;w-=vec2(f.x*d.x+f.y*d.y,f.y*d.x-f.x*d.y)/dd;}
-  col=vec3(.04,.04,.06);
-  if(good&&uNR>0){int bk=0;float bd=1e9;for(int k=0;k<8;k++){if(k>=uNR)break;float dk=length(w-uR[k]);if(dk<bd){bd=dk;bk=k;}}col=uB[bk]*clamp(1.1-.035*it,.35,1.);}}
- float dl=abs(m-uL)/max(length(d0),1e-9)/(2.*uS/min(uRes.x,uRes.y));
- col=mix(col,vec3(1.),1.-smoothstep(1.8,3.4,dl));col=mix(col,vec3(.07),1.-smoothstep(.7,1.5,dl));o=vec4(col,1.);}`;
-let gl=null,U={},glErr='';
-function initGL(){try{gl=glc.getContext('webgl2',{antialias:false});if(!gl){glErr='WebGL2 non disponibile';return}
- const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(x));return x};
- const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,'#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,FS));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);
- if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));gl.useProgram(p);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
- gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);for(const k of['uRes','uC','uS','uL','uKJ','uK','uR','uP','uB','uMode','uIter','uBands','uNR','uMk','uMc','uMw'])U[k]=gl.getUniformLocation(p,k)}catch(e){console.error(e);glErr='shader non compilato';gl=null}}
-function glDraw(){const r=new Float32Array(16);getAnalysis().roots.slice(0,8).forEach((z,k)=>{r[2*k]=z[0];r[2*k+1]=z[1]});
- gl.viewport(0,0,glc.width,glc.height);gl.uniform2f(U.uRes,glc.width,glc.height);gl.uniform2f(U.uC,state.pl.vcx,state.pl.vcy);gl.uniform1f(U.uS,state.pl.vs);gl.uniform1f(U.uL,state.s3.lv);gl.uniform1fv(U.uKJ,new Float32Array(state.poly.KJ));gl.uniform1fv(U.uK,new Float32Array(state.poly.K));gl.uniform2fv(U.uR,r);
- gl.uniform3fv(U.uP,new Float32Array(PH[state.s3.pph].flat()));gl.uniform3fv(U.uB,new Float32Array(bcols().flat()));gl.uniform1i(U.uMode,state.pl.mode==='dom'?0:1);gl.uniform1i(U.uIter,ITeff());gl.uniform1i(U.uBands,state.s3.cont?1:0);gl.uniform1i(U.uNR,Math.min(getAnalysis().roots.length,8));{const mk=PMK();gl.uniform1f(U.uMk,mk?mk.n:0);gl.uniform1f(U.uMw,dpr*glc.width/pc.width);gl.uniform3fv(U.uMc,new Float32Array(mk?mk.c:[0,0,0]))}gl.drawArrays(gl.TRIANGLES,0,3)}
-function renderPlan(){if(gl)glDraw();drawPlan();chip()}
+function renderPlan(){PB.glDraw();drawPlan();chip()}
 /* 1.9: il piano non è più necessariamente quadrato (schermo intero): vs = semi-estensione del lato corto; px per unità = lato corto/(2·vs) */
 const pxu=r=>Math.min(r.width,r.height)/(2*state.pl.vs),p2z=(cx,cy)=>{const r=pc.getBoundingClientRect(),k=pxu(r);return[state.pl.vcx+(cx-r.left-r.width/2)/k,state.pl.vcy-(cy-r.top-r.height/2)/k]};
 let hv=null;const hz=e=>p2z(e.clientX,e.clientY);const hasMouse=()=>!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
-function chip(){const z=state.s3.R/state.pl.vs;$('gpuv').textContent=(gl?'GPU WebGL2':glErr)+` · zoom ×${z.toFixed(z<100?1:0)} · ${itLabel()}`;
+function chip(){const z=state.s3.R/state.pl.vs;$('gpuv').textContent=(PB.hasGL()?'GPU WebGL2':PB.glErr())+` · zoom ×${z.toFixed(z<100?1:0)} · ${itLabel()}`;
  let s='Cursore: ?';const q=hv||(pdot&&!hasMouse()?state.pl.probe:null);$('curp').classList.toggle('on',!!q&&!hv);if(q){const a=curItems(q[0],q[1],F(q[0],q[1]),0);if(a)s=curHTML(a)}$('chipv').innerHTML=s;eolFix($('chipv'))}
 let SN;
 function snap(nu,nv,W){const n=XN.length,X0=XN.slice(),Y0=YN.slice(),DX=new Float64Array(n),DY=new Float64Array(n),done=[];SN=new Uint8Array(n);
@@ -394,64 +363,7 @@ function eolFix(el){if(!el||el.offsetParent===null)return;const it=el.querySelec
 const eolAll=()=>{eolFix($('chipv'));eolFix($('rcur'));eolFix($('rcur2'))};
 const CUR_GH=curHTML(['z = -1.53e32 − 1.53e32i','|z| = 1.53e32','arg z = -179.9°','Re f(z) = -1.53e32','Im f(z) = -1.53e32','|f(z)| = 1.53e32','arg f(z) = non definita']);
 let fsDown=!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
-function planLabels(w,h,u,X,Y){const T=(s,x,y,f,k)=>{pg.lineWidth=3.2*u;pg.strokeStyle=k;pg.strokeText(s,x,y);pg.fillStyle=f;pg.fillText(s,x,y)},WH='#fff',HD='rgba(0,0,0,.7)';
- pg.font=`600 ${11*u}px system-ui`;pg.textAlign='center';pg.textBaseline='middle';pg.lineJoin='round';
- if(!state.s3.polar){for(const t of ticks(state.pl.vcx-state.pl.vs,state.pl.vcx+state.pl.vs))T(tf(t),X(t),h-9*u,WH,HD);for(const t of ticks(state.pl.vcy-state.pl.vs,state.pl.vcy+state.pl.vs))T(tf(t),20*u,Y(t),WH,HD)}
- else{const mr=Math.hypot(Math.abs(state.pl.vcx)+state.pl.vs,Math.abs(state.pl.vcy)+state.pl.vs),ph=Math.hypot(state.pl.vcx,state.pl.vcy)<1e-9?Math.PI/4:Math.atan2(state.pl.vcy,state.pl.vcx),ca=Math.cos(ph),sa=Math.sin(ph),ox=X(0),oy=Y(0);
-  for(const t of ticks(0,mr)){if(t<=0)continue;const x=X(t*ca),y=Y(t*sa);if(x>14*u&&x<w-14*u&&y>8*u&&y<h-8*u)T(tf(t),x,y,WH,HD)}
-  for(let k=0;k<12;k++){const dx=Math.cos(k*Math.PI/6),dy=-Math.sin(k*Math.PI/6);let a=-1e9,b=1e9;
-   for(const[o,d,L]of[[ox,dx,w],[oy,dy,h]]){if(Math.abs(d)<1e-9){if(o<0||o>L)b=-1e9}else{const p=-o/d,q=(L-o)/d;a=Math.max(a,Math.min(p,q));b=Math.min(b,Math.max(p,q))}}
-   const e=b-18*u;if(e>Math.max(a,0)+4*u)T(k*30+'°',ox+dx*e,oy+dy*e,WH,HD)}}
- if(state.pl.mode!=='dom'||!state.s3.cont)return;
- const G=96,Gx=Math.min(240,Math.round(G*Math.max(1,w/h))),Gy=Math.min(240,Math.round(G*Math.max(1,h/w))),nx=Gx+1,ny=Gy+1,pp=Math.min(w,h)/(2*state.pl.vs),hx=w/2/pp,hy=h/2/pp,M=new Float64Array(nx*ny),Gd=new Float64Array(nx*ny),Kk=new Int32Array(nx*ny),pz=1/pp,K3=m=>{const l=Math.log10(m+1e-300),e=Math.floor(l),x=10**(l-e);return 3*e+(x>=5?2:x>=2?1:0)},LVv=k=>{const e=Math.floor(k/3);return[1,2,5][k-3*e]*10**e};
- for(let i=0;i<ny;i++)for(let j=0;j<nx;j++){const f=F(state.pl.vcx+(j/Gx*2-1)*hx,state.pl.vcy+(1-i/Gy*2)*hy),q=i*nx+j;M[q]=Math.hypot(f[0],f[1]);Gd[q]=Math.hypot(f[2],f[3])*pz;Kk[q]=K3(M[q])}
- const lab=[],add=(x,y,k)=>{if(x<24*u||x>w-24*u||y<10*u||y>h-10*u)return;for(const q of lab)if(Math.hypot(q[0]-x,q[1]-y)<(q[2]===k?170*u:40*u))return;lab.push([x,y,k])},
- ed=(a,b,x1,y1,x2,y2)=>{const ka=Kk[a],kb=Kk[b];if(ka===kb)return;const lo=Math.min(ka,kb),hi=Math.max(ka,kb);for(let k=hi;k>lo&&k>hi-3;k--){const v=LVv(k),t=(v-M[a])/(M[b]-M[a]),g=Gd[a]+(Gd[b]-Gd[a])*t;if([.9,.5,.6][k-3*Math.floor(k/3)]*v>=12*g)add(x1+(x2-x1)*t,y1+(y2-y1)*t,k)}};
- for(let i=0;i<ny;i++)for(let j=0;j<nx;j++){const q=i*nx+j,x=j/Gx*w,y=i/Gy*h;if(j<Gx)ed(q,q+1,x,y,x+w/Gx,y);if(i<Gy)ed(q,q+nx,x,y,x,y+h/Gy)}
- for(const q of lab)T(tf(LVv(q[2])),q[0],q[1],'#111','rgba(255,255,255,.9)')}
-/* ===== 2.3: etichette dei marcatori di fase sul piano (automatiche, nessun controllo) =====
-   Ogni linea arg f = k·Δ nasce da una radice. La traiettoria si integra con dz/ds = (f/f′)/|f/f′| (|f| cresce, arg f resta costante) correggendo l’angolo a ogni passo;
-   si ferma a un punto critico (f′≈0) o fuori dalla finestra allargata. L’etichetta sta a metà del tratto visibile fra la radice e l’estremità (se la radice è fuori vista, a metà del tratto visibile). */
-let _pt={k:'',v:null};
-function phaseLines(w,h,u,pp,hx,hy){const mk=MK[state.s3.pph],n=mk.n,key=[state.poly.K.join(),state.poly.KJ.join(),getAnalysis().roots.map(r=>r[0]+','+r[1]).join(';'),state.pl.vcx,state.pl.vcy,state.pl.vs,w,h,state.s3.pph].join('|');if(_pt.k===key)return _pt.v;
- const R0=[];for(const r of getAnalysis().roots){const q=R0.find(p=>p.x===r[0]&&p.y===r[1]);if(q)q.m++;else R0.push({x:r[0],y:r[1],m:1})}
- const out=[],step=3*u/pp,maxN=Math.ceil(Math.hypot(w,h)*1.6/(3*u)),bx=hx*1.6,by=hy*1.6,TW=2*Math.PI,wr=e=>e-TW*Math.round(e/TW),cd=(a,b,c,d)=>{const q=c*c+d*d||1e-300;return[(a*c+b*d)/q,(b*c-a*d)/q]};
- for(const r of R0){let dm=1e9;for(const p of R0)if(p!==r)dm=Math.min(dm,Math.hypot(p.x-r.x,p.y-r.y));
-  const eps=Math.min(.04*state.pl.vs,.3*dm),S=64*r.m,A=[];for(let i=0;i<S;i++){const p=TW*i/S,f=F(r.x+eps*Math.cos(p),r.y+eps*Math.sin(p));A.push(Math.atan2(f[1],f[0]))}
-  for(let j=0;j<n;j++){const th=TW*j/n;for(let i=0;i<S;i++){const e0=wr(A[i]-th),e1=wr(A[(i+1)%S]-th);if(!(e0<0&&e1>=0)||e1-e0>Math.PI)continue;
-   const p=TW*(i-e0/(e1-e0))/S;let x=r.x+eps*Math.cos(p),y=r.y+eps*Math.sin(p);const P=[[x,y]];
-   for(let s=0;s<maxN;s++){const f=F(x,y),w1=cd(f[0],f[1],f[2],f[3]),l=Math.hypot(w1[0],w1[1]);if(!(l>0)||l>8*state.pl.vs)break;
-    const f2=F(x+w1[0]/l*step/2,y+w1[1]/l*step/2),w2=cd(f2[0],f2[1],f2[2],f2[3]),l2=Math.hypot(w2[0],w2[1]);if(!(l2>0))break;
-    x+=w2[0]/l2*step;y+=w2[1]/l2*step;const f3=F(x,y),e=wr(Math.atan2(f3[1],f3[0])-th),w3=cd(f3[0],f3[1],f3[2],f3[3]),cx=e*w3[1],cy=-e*w3[0];if(Math.hypot(cx,cy)<step){x+=cx;y+=cy}
-    P.push([x,y]);if(Math.abs(x-state.pl.vcx)>bx||Math.abs(y-state.pl.vcy)>by)break}
-   out.push({j,P})}}}
- _pt={k:key,v:out};return out}
-function phaseLabels(w,h,u,X,Y){if(state.pl.mode!=='dom'||!MK[state.s3.pph])return;const pp=Math.min(w,h)/(2*state.pl.vs),hx=w/2/pp,hy=h/2/pp,mk=MK[state.s3.pph],LN=phaseLines(w,h,u,pp,hx,hy);
- pg.save();pg.font=`600 ${11*u}px system-ui`;const col=mk.c.map(v=>Math.round(v*255)),lab=[],rs=getAnalysis().roots.map(r=>[X(r[0]),Y(r[1])]);
- for(const ln of LN){const S=ln.P.map(p=>[X(p[0]),Y(p[1])]),vis=(s,p)=>s[0]>-2&&s[0]<w+2&&s[1]>-2&&s[1]<h+2&&!(state.s3.half&&p[1]<-1e-9);let i0=-1;for(let i=0;i<S.length;i++)if(vis(S[i],ln.P[i])){i0=i;break}if(i0<0)continue;
-  let i1=i0;while(i1+1<S.length&&vis(S[i1+1],ln.P[i1+1]))i1++;let tot=0;const cum=[0];for(let i=i0+1;i<=i1;i++){tot+=Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]);cum.push(tot)}
-  const txt=Math.round(ln.j*360/mk.n)+'°',tw=pg.measureText(txt).width;if(tot<tw*1.3+16*u)continue;
-  const hf=tot/2;let q=0;while(q<cum.length-2&&cum[q+1]<hf)q++;const t=(hf-cum[q])/((cum[q+1]-cum[q])||1),a=S[i0+q],b=S[i0+q+1],x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;
-  if(x<tw/2+3*u||x>w-tw/2-3*u||y<8*u||y>h-8*u||rs.some(s=>Math.hypot(s[0]-x,s[1]-y)<14*u))continue;lab.push({x,y,j:ln.j,tot,txt,tw})}
- const bw=l=>l.tw+6*u,hit=(a,b)=>Math.abs(a.x-b.x)<(bw(a)+bw(b))/2&&Math.abs(a.y-b.y)<13*u;let keep=null;
- for(const s of mk.n===12?[1,2,3,4,6,12]:[1,2,4,8]){const set=lab.filter(l=>l.j%s===0);let bad=false;for(let i=0;i<set.length&&!bad;i++)for(let k=i+1;k<set.length;k++)if(hit(set[i],set[k])){bad=true;break}if(!bad){keep=set;break}}
- if(!keep){keep=[];for(const l of lab.filter(l=>l.j===0).sort((a,b)=>b.tot-a.tot))if(!keep.some(k=>hit(k,l)))keep.push(l)}
- pg.textAlign='center';pg.textBaseline='middle';pg.lineJoin='round';for(const l of keep){pg.lineWidth=3.4*u;pg.strokeStyle='rgba(0,0,0,.8)';pg.strokeText(l.txt,l.x,l.y);pg.fillStyle=`rgb(${col})`;pg.fillText(l.txt,l.x,l.y)}pg.restore()}
-function drawPlan(){SB.pre();const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),hx=w/2/pp,hy=h/2/pp,X=x=>w/2+(x-state.pl.vcx)*pp,Y=y=>h/2-(y-state.pl.vcy)*pp;pg.clearRect(0,0,w,h);pg.lineWidth=u;pg.strokeStyle='rgba(255,255,255,.3)';pg.beginPath();
- if(!state.s3.polar){for(const t of ticks(state.pl.vcx-hx,state.pl.vcx+hx)){pg.moveTo(X(t),0);pg.lineTo(X(t),h)}for(const t of ticks(state.pl.vcy-hy,state.pl.vcy+hy)){pg.moveTo(0,Y(t));pg.lineTo(w,Y(t))}}
- else{const mr=Math.hypot(Math.abs(state.pl.vcx)+hx,Math.abs(state.pl.vcy)+hy);for(const t of ticks(0,mr)){if(t<=0)continue;pg.moveTo(X(0),Y(0));pg.arc(X(0),Y(0),t*pp,0,TAU)}for(let k=0;k<12;k++){pg.moveTo(X(0),Y(0));pg.lineTo(X(0)+Math.cos(k*Math.PI/6)*mr*pp,Y(0)-Math.sin(k*Math.PI/6)*mr*pp)}}
- pg.stroke();pg.strokeStyle='rgba(255,255,255,.7)';pg.beginPath();pg.moveTo(0,Y(0));pg.lineTo(w,Y(0));pg.moveTo(X(0),0);pg.lineTo(X(0),h);pg.stroke();
- if(state.s3.half){const y0=Y(0),yc=Math.max(0,y0);if(yc<h){pg.save();pg.beginPath();pg.rect(0,yc,w,h-yc);pg.clip();pg.globalAlpha=.82;pg.fillStyle=css('--bg');pg.fillRect(0,yc,w,h-yc);pg.globalAlpha=.4;pg.strokeStyle=css('--mut');pg.lineWidth=u;pg.beginPath();for(let x=-h;x<w;x+=12*u){pg.moveTo(x,h);pg.lineTo(x+h,0)}pg.stroke();if(y0>=0&&y0<=h){pg.globalAlpha=.85;pg.strokeStyle=css('--fg');pg.lineWidth=1.5*u;pg.beginPath();pg.moveTo(0,y0);pg.lineTo(w,y0);pg.stroke()}pg.restore()}}
- SB.drawPlan(pg,pc,X,Y,u);planLabels(w,h,u,X,Y);phaseLabels(w,h,u,X,Y);
- 
- if(state.pl.mode==='new'||pdot){
-  if(state.pl.mode==='new'){pg.strokeStyle='#fff';pg.lineWidth=2*u;pg.lineJoin='round';pg.beginPath();path.forEach((p,i)=>i?pg.lineTo(X(p[0]),Y(p[1])):pg.moveTo(X(p[0]),Y(p[1])));pg.stroke();
-  path.slice(1).forEach(p=>{pg.fillStyle='#fff';pg.beginPath();pg.arc(X(p[0]),Y(p[1]),2.5*u,0,TAU);pg.fill()})}
-  pg.fillStyle='#ffd400';pg.strokeStyle='#111';pg.lineWidth=1.5*u;pg.beginPath();pg.arc(X(state.pl.probe[0]),Y(state.pl.probe[1]),6*u,0,TAU);pg.fill();pg.stroke();
- }
-
- getAnalysis().roots.forEach((r,k)=>{if(k>0&&getAnalysis().roots[k-1][0]===r[0]&&getAnalysis().roots[k-1][1]===r[1])return;let e=k;while(e+1<getAnalysis().roots.length&&getAnalysis().roots[e+1][0]===r[0]&&getAnalysis().roots[e+1][1]===r[1])e++;const lab=e>k?k+'–'+e:''+k,x=X(r[0]),y=Y(r[1]);if(x<-20||y<-20||x>w+20||y>h+20)return;pg.fillStyle=RED;pg.strokeStyle='#fff';pg.lineWidth=2*u;pg.beginPath();pg.arc(x,y,(e>k?10:7)*u,0,TAU);pg.fill();pg.stroke();pg.strokeStyle='#000';pg.lineWidth=u;pg.beginPath();pg.arc(x,y,(e>k?11.2:8.2)*u,0,TAU);pg.stroke();pg.fillStyle='#fff';pg.font=`600 ${(e>k?8:9)*u}px system-ui`;pg.textAlign='center';pg.textBaseline='middle';pg.fillText(lab,x,y+.5*u)});
-}
+function drawPlan(){PB.drawPlan()}
 const fmt=c=>c[1]===0?c[0].toFixed(3):`${c[0].toFixed(3)} ${c[1]<0?'−':'+'} ${Math.abs(c[1]).toFixed(3)}i`;
 /* 2.2: pannello Radici, solo rappresentazione. Al massimo 4 decimali (gradi: 1), zeri finali eliminati, «-0» mai mostrato; il calcolo resta in doppia precisione. */
 const nT=(v,d=4)=>{let t=+v.toFixed(d);if(t===0)t=0;return String(t)};
@@ -472,7 +384,7 @@ function calc(){
 const probeUpdate=()=>{calc();drawPlan();drawSurf()};
 const full=()=>{analyze();calc();texts();SB.pre();SB.sync();renderPlan();drawSurf();SB.draw()},fullLv=()=>{texts();renderPlan();drawSurf()};
 const rebuild=()=>{analyze();build();full()};
-function size(){dpr=Math.min(2,window.devicePixelRatio||1);SB.setDpr(dpr);{const q0=pc.parentNode.getBoundingClientRect(),w=Math.round(q0.width*dpr),h=Math.round(q0.height*dpr);pc.width=glc.width=w;pc.height=glc.height=h}const q=sc.getBoundingClientRect();sc.width=Math.round(q.width*dpr);sc.height=Math.round(q.height*dpr);sb.width=sgl.width=sc.width;sb.height=sgl.height=sc.height;
+function size(){dpr=Math.min(2,window.devicePixelRatio||1);SB.setDpr(dpr);PB.setDpr(dpr);{const q0=pc.parentNode.getBoundingClientRect(),w=Math.round(q0.width*dpr),h=Math.round(q0.height*dpr);pc.width=glc.width=w;pc.height=glc.height=h}const q=sc.getBoundingClientRect();sc.width=Math.round(q.width*dpr);sc.height=Math.round(q.height*dpr);sb.width=sgl.width=sc.width;sb.height=sgl.height=sc.height;
  const rw=Math.round(rl.getBoundingClientRect().width*dpr);rl.width=rw;rl.height=Math.round(rl.getBoundingClientRect().height*dpr)||rw;if(XN){build();full()}}
 const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
 const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;tw=null;state.sec.rx=null};
@@ -794,7 +706,7 @@ $('probe').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&(e.
 const RDQ={iter:10,scale0:.5,minScale:.25,maxScale:.75,slow:26,fast:19,minInt3:90,maxInt3:900};
 let moveMode=false,moveSnap=null,moveDirty=false;
 const RD={on:false,p:-1,id:null,off:[0,0],tgt:[0,0],raf:0,pend:null,timer:0,lvSaved:2,t3:0,int3:RDQ.minInt3,lastTs:0,frames:0,sumDt:0,n3:0,sum3:0};
-const setGLScale=sc=>{const k=Math.max(sc,96/Math.min(pc.width,pc.height)),w=Math.round(pc.width*k),h=Math.round(pc.height*k);if(glc.width!==w||glc.height!==h){glc.width=w;glc.height=h;if(gl)glDraw()}};
+const setGLScale=sc=>{const k=Math.max(sc,96/Math.min(pc.width,pc.height)),w=Math.round(pc.width*k),h=Math.round(pc.height*k);if(glc.width!==w||glc.height!==h){glc.width=w;glc.height=h;PB.glDraw()}};
 function rootScreen(k){const r=pc.getBoundingClientRect(),z=getAnalysis().roots[k],q=pxu(r);return[r.left+r.width/2+(z[0]-state.pl.vcx)*q,r.top+r.height/2-(z[1]-state.pl.vcy)*q]}
 function rootAt(e,rad){let b=-1,bd=rad;for(let k=0;k<getAnalysis().roots.length;k++){const s=rootScreen(k),d=Math.hypot(e.clientX-s[0],e.clientY-s[1]);if(d<=bd){bd=d;b=k}}return b}
 const pageOf=k=>{let s=0;for(let i=0;i<getAnalysis().groups.length;i++){s+=getAnalysis().groups[i].m;if(k<s)return i}return -1};
@@ -832,13 +744,13 @@ Object.assign(RD,{
  tMove(e){if(RD.on&&RD.id===e.pointerId){const z=hz(e);RD.tgt=[z[0]+RD.off[0],z[1]+RD.off[1]];schedule();return true}return false},
  tUp(e){if(RD.pend&&RD.pend.id===e.pointerId){RD.pend=null;clearTimeout(RD.timer)}if(RD.on&&RD.id===e.pointerId)endDrag()}});
 {const d=tpDown,m=tpMove,u=tpUp;tpDown=function(e){d(e);RD.tDown(e);PKS.tDown(e);DEL.tDown(e)};tpMove=function(e){DEL.tMove(e);if(RD.tMove(e)||PKS.tMove(e))return;m(e)};tpUp=function(e){RD.tUp(e);PKS.tUp(e);DEL.tUp(e);u(e)}}
-{const dp=drawPlan;drawPlan=function(){dp();if(!moveMode)return;const w=pc.width,h=pc.height,u=dpr,X=x=>((x-state.pl.vcx)/state.pl.vs+1)/2*w,Y=y=>(1-(y-state.pl.vcy)/state.pl.vs)/2*h,done=[];
+use('plane').addOverlay(function(){if(!moveMode)return;const w=pc.width,h=pc.height,u=dpr,X=x=>((x-state.pl.vcx)/state.pl.vs+1)/2*w,Y=y=>(1-(y-state.pl.vcy)/state.pl.vs)/2*h,done=[];
  getAnalysis().roots.forEach((r,k)=>{if(done.some(q=>q[0]===r[0]&&q[1]===r[1]))return;done.push(r);const x=X(r[0]),y=Y(r[1]);if(x<-30||y<-30||x>w+30||y>h+30)return;const act=RD.on&&pageOf(k)===RD.p;
-  pg.save();pg.setLineDash(act?[]:[4*u,3*u]);pg.lineWidth=(act?2.5:1.5)*u;pg.strokeStyle=act?'#ffd400':'#fff';pg.beginPath();pg.arc(x,y,(act?17:14)*u,0,TAU);pg.stroke();pg.restore()})}}
-{const dp=drawPlan;drawPlan=function(){dp();if(!pickMode||!PKS.cand)return;const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),x=w/2+(PKS.cand[0]-state.pl.vcx)*pp,y=h/2-(PKS.cand[1]-state.pl.vcy)*pp,L=10*u,W=2.5*u;
+  pg.save();pg.setLineDash(act?[]:[4*u,3*u]);pg.lineWidth=(act?2.5:1.5)*u;pg.strokeStyle=act?'#ffd400':'#fff';pg.beginPath();pg.arc(x,y,(act?17:14)*u,0,TAU);pg.stroke();pg.restore()})});
+use('plane').addOverlay(function(){if(!pickMode||!PKS.cand)return;const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),x=w/2+(PKS.cand[0]-state.pl.vcx)*pp,y=h/2-(PKS.cand[1]-state.pl.vcy)*pp,L=10*u,W=2.5*u;
  pg.save();pg.setLineDash([4*u,3*u]);pg.lineWidth=1.5*u;pg.strokeStyle='#fff';pg.beginPath();pg.arc(x,y,14*u,0,TAU);pg.stroke();pg.setLineDash([]);pg.lineCap='butt';
  pg.strokeStyle='#000';pg.lineWidth=W+2*u;pg.beginPath();pg.moveTo(x-L-u,y);pg.lineTo(x+L+u,y);pg.moveTo(x,y-L-u);pg.lineTo(x,y+L+u);pg.stroke();
- pg.strokeStyle='#ff1f1f';pg.lineWidth=W;pg.beginPath();pg.moveTo(x-L,y);pg.lineTo(x+L,y);pg.moveTo(x,y-L);pg.lineTo(x,y+L);pg.stroke();pg.restore()}}
+ pg.strokeStyle='#ff1f1f';pg.lineWidth=W;pg.beginPath();pg.moveTo(x-L,y);pg.lineTo(x+L,y);pg.moveTo(x,y-L);pg.lineTo(x,y+L);pg.stroke();pg.restore()});
 /* «Radice dal piano» (2.2): vincoli invariati (grado totale < 8, nessuna scelta già in corso). Tutta l'operazione resta sul piano di Gauss: se non c'è una bozza di f(z) aperta non si apre né si crea alcun pannello. */
 const pickState=()=>{if(pickMode)return'Scelta della radice già in corso';let S;if(DR)S=DR.mode==='root'||DR.truth==='root'?degR(DR):effDeg(DR.K,DR.KJ);else S=effDeg(state.poly.K,state.poly.KJ);
  if(S>=8)return'Grado massimo (8) raggiunto: non si possono aggiungere radici';if(S<1&&!(DR&&DR.mode==='root'))return'Funzione costante: non ha radici da elencare';return''};
@@ -870,9 +782,9 @@ function delOk(){const s=DEL.sel;if(!delMode||!s)return;const F=getFact(),q0=F&&
 $('pl-del').onclick=delStart;$('delok').onclick=delOk;$('delx').onclick=delClose;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&delMode)delClose()});
 {const sp=syncPl;syncPl=function(){sp();const w=delWhy(),b=$('pl-del'),n=$('pl-delnote');b.disabled=!!w;b.title=w||'Seleziona sul piano una radice da cancellare';const lastOnly=!DR&&getAnalysis().roots.length<2&&!pickMode;n.hidden=!lastOnly;n.textContent=lastOnly?'Resta una sola radice: non si può cancellare, ma si può spostare o si può aggiungerne una nuova e poi cancellare quella che non serve più.':''}}
-{const dp=drawPlan;drawPlan=function(){dp();const s=DEL.sel;if(!delMode||!s)return;const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),x=w/2+(s.z[0]-state.pl.vcx)*pp,y=h/2-(s.z[1]-state.pl.vcy)*pp,L=11*u,W=3*u;
+use('plane').addOverlay(function(){const s=DEL.sel;if(!delMode||!s)return;const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),x=w/2+(s.z[0]-state.pl.vcx)*pp,y=h/2-(s.z[1]-state.pl.vcy)*pp,L=11*u,W=3*u;
  pg.save();pg.lineCap='butt';pg.strokeStyle='#000';pg.lineWidth=W+2.4*u;pg.beginPath();pg.moveTo(x-L-u,y-L-u);pg.lineTo(x+L+u,y+L+u);pg.moveTo(x+L+u,y-L-u);pg.lineTo(x-L-u,y+L+u);pg.stroke();
- pg.strokeStyle='#1f6bff';pg.lineWidth=W;pg.beginPath();pg.moveTo(x-L,y-L);pg.lineTo(x+L,y+L);pg.moveTo(x+L,y-L);pg.lineTo(x-L,y+L);pg.stroke();pg.restore()}}
+ pg.strokeStyle='#1f6bff';pg.lineWidth=W;pg.beginPath();pg.moveTo(x-L,y-L);pg.lineTo(x+L,y+L);pg.moveTo(x+L,y-L);pg.lineTo(x-L,y+L);pg.stroke();pg.restore()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&moveMode&&!pickMode)moveCancel()});
 $('fsp').onclick=()=>toggleFS($('wp'));
 
@@ -1061,7 +973,7 @@ function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il
 $('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
 {const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){hv=null;SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
-initGL();initSG();if(!g3)setGL3(false,sgErr);fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();loadHash();
+PB.initGL();initSG();if(!g3)setGL3(false,sgErr);fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
 /* 2.5: etichetta f(z) = apre/chiude il pannello; formula = alterna forma normale e fattorizzata (anche a pannello chiuso) */
