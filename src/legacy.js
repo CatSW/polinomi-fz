@@ -3,17 +3,18 @@ import {ParseErr,parsePoly,polyText,normHTML as normHTMLk,factStr} from './text/
 import {ok,hsl,PH,MK,MKA,OI} from './shared/palette.js';
 import {VSM,FSM,VSL,FSL,VSW,FSW} from './views/surface3d/shaders.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
-/* T2.3: stato → state.*; poly scritto solo da setPoly; analisi da getAnalysis(). SOV = override transitorio (solo in drawReal) di K/KJ/RT/CX per la sezione obliqua: non scrive state */
-let SOV=null;const pcur=()=>SOV||state.poly,rtcur=()=>SOV?SOV.RT:getAnalysis().roots,cxcur=()=>SOV?SOV.CX:getAnalysis().crit.realExtrema;
+import {use,mountView} from './core/kernel.js';
+import {legacyBridge as SB} from './views/section/section.js';
+/* T2.3: stato → state.*; poly scritto solo da setPoly; analisi da getAnalysis(). T3.1: la sezione (stato, disegno, asse reale) vive in views/section; qui SB = ponte transitorio. */
+
 var DQ={on:false,scale:.5,iter:10,ms:0,ema:0,n:0};function ITeff(){return DQ.on?Math.min(state.pl.IT,DQ.iter):state.pl.IT}function itLabel(){return DQ.on?`anteprima ${Math.round(DQ.scale*100)}% · ${ITeff()} iter · ${DQ.ms.toFixed(0)} ms/frame`:`${state.pl.IT} iterazioni`}
 const $=id=>document.getElementById(id),TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c',ZM=1.26;
 const LS0=81;/* 2.6: posizione iniziale (0–100) degli slider di intensità: corrisponde all'intensità fissa della 2.5 */
-let AV=-1,HOLDV=false,AHOLD=false,RYH=null,RYL=null,FZF=false;
+let AV=-1,HOLDV=false,AHOLD=false,FZF=false;
 setPoly({K:[-1,0,0,1,0,0,0,0,0],KJ:[0,0,0,0,0,0,0,0,0]},{history:false,source:'legacy:init'});
 Object.assign(state.s3,{R:1.8,hs:1,cont:true,lg:true,auto:false,anim:false,upm:'gh',lv:2,polar:true,half:false,showR:true,pph:'att'});
 Object.assign(state.s3.gfx,{SMO:false,LU:false,LD:false,SXU:false,SXD:false,IU:LS0,ID:LS0,IBU:LS0,IBD:LS0,LMK:false,MAT:0});
 Object.assign(state.pl,{START:[.55,.85],mode:'dom',IT:20,pbs:'att'});
-Object.assign(state.sec,{SECV:true});
 const CLIM=1e6;
 let panDirty=false,pan3=null,rcSeen=false,pdot=false,path=[],dpr=1,tw=null,drag=null,CW=1,CH=1,cyw=1,syw=0,cpt=1,spt=0,SS=1;
 Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
@@ -22,7 +23,7 @@ let XN,YN,MV,CL,PV=[],Q4,QD=[],HT=[],BD=[],PX,PY,PD,mmax=1,ci=0;
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
 const CC={},css=v=>CC[v]||(CC[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#777');
 const tr=a=>{a=a.slice();while(a.length>1&&Math.abs(a[0])<1e-12)a.shift();return a};
-const F=(x,y)=>{const p=SOV||state.poly;return evalF(p.K,p.KJ,x,y)};
+const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
 const mod=(x,y)=>{const f=F(x,y);return Math.hypot(f[0],f[1])};
 function newton(x,y){const f=F(x,y),d=f[2]*f[2]+f[3]*f[3];if(d<1e-18)return null;return[x-(f[0]*f[2]+f[1]*f[3])/d,y-(f[1]*f[2]-f[0]*f[3])/d]}
 const mxA=(a,m=1e-9)=>{for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m};
@@ -149,14 +150,14 @@ function clipPoly(V,c,below){const o=[],zc=hm(c);for(let k=0;k<V.length;k++){con
 function toPoly(P,q,xOff){const pts=[];let d=0;for(const p of P){const s=proj(p[0],p[1],p[2],xOff);pts.push(s[0],s[1]);d+=s[2]}return{pts,d:d/P.length*4,q}}
 function fillQ(q,f,s){const P=q.P;sg.beginPath();sg.moveTo(PX[P[0]],PY[P[0]]);for(let k=1;k<P.length;k++)sg.lineTo(PX[P[k]],PY[P[k]]);sg.closePath();sg.fillStyle=f;sg.fill();if(s){sg.strokeStyle=f;sg.lineWidth=.6*dpr;sg.stroke()}}
 function fillPoly(p,f,s){sg.beginPath();sg.moveTo(p[0],p[1]);for(let k=2;k<p.length;k+=2)sg.lineTo(p[k],p[k+1]);sg.closePath();sg.fillStyle=f;sg.fill();if(s){sg.strokeStyle=f;sg.lineWidth=.6*dpr;sg.stroke()}}
-function drawSurf2D(ph){secPre();sg=ph==='bg'?bg:sf;const xOff = setCam();const tm=secTm(),t0=secT0(),XS=ph==='bg'?null:Array.from({length:161},(_,k)=>t0+(-1+k/80)*tm).concat(secRoots().filter(t=>Math.abs(t-t0)<=tm)).sort((a,b)=>a-b);const u=dpr,zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
+function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff = setCam();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=dpr,zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
  if(!ph)for(let k=0;k<XN.length;k++){const X=XN[k],Y=YN[k],x1=X*cyw-Y*syw,y1=X*syw+Y*cyw,z=HT[k]-.5,v=z*cpt+y1*spt,d=y1*cpt-z*spt,p=9/(9+d);PX[k]=CW/2+xOff+(x1*p+.1)*SS;PY[k]=CH*.54-state.s3.yoff*CH-v*p*SS;PD[k]=d}
  const ln=(P,Q,col,w,dash)=>{const a=proj(...P,xOff),b=proj(...Q,xOff);sg.beginPath();sg.setLineDash(dash||[]);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1]);sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
  const tx=(P,s,col,al)=>{const a=proj(...P,xOff);sg.fillStyle=col;sg.textAlign=al||'center';sg.fillText(s,a[0],a[1])};
  if(ph!=='fg'){sg.beginPath();BD.forEach((p,k)=>{const s=proj(p[0],p[1],0,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.closePath();sg.strokeStyle=mut;sg.lineWidth=u;sg.stroke();
  {const Ya=-state.s3.cy3/state.s3.R,Xa=-state.s3.cx3/state.s3.R;if(Math.abs(Ya)<=1){ln([-1,Ya,0],[1,Ya,0],mut,1,[4*u,4*u]);tx([1.14,Ya,0],'Re(z)',ink)}if(Math.abs(Xa)<=1){ln([Xa,state.s3.half?0:-1,0],[Xa,1,0],mut,1,[4*u,4*u]);tx([Xa,1.12,0],'Im(z)',ink)}}
  if(state.s3.cx3||state.s3.cy3){sg.save();sg.font=`${12*u}px system-ui`;sg.textAlign='right';sg.textBaseline='bottom';sg.fillStyle=mut;sg.fillText('Centro '+tfc(state.s3.cx3,state.s3.cy3),CW-10*u,CH-8*u);sg.restore()}
- {const XA=-1.18,top=mxA(HT,-Infinity),hl=(P,s,col,al)=>{const a=proj(...P,xOff);sg.lineWidth=3.5*u;sg.strokeStyle=css('--card');sg.textAlign=al;sg.strokeText(s,a[0],a[1]);sg.fillStyle=col;sg.fillText(s,a[0],a[1])};let fmn=0;if(state.s3.showR)for(let k=0;k<=80;k++)fmn=Math.min(fmn,secF(t0+(-1+k/40)*tm)[0]);
+ {const XA=-1.18,top=mxA(HT,-Infinity),hl=(P,s,col,al)=>{const a=proj(...P,xOff);sg.lineWidth=3.5*u;sg.strokeStyle=css('--card');sg.textAlign=al;sg.strokeText(s,a[0],a[1]);sg.fillStyle=col;sg.fillText(s,a[0],a[1])};let fmn=0;if(state.s3.showR)for(const q of cv.pts)if(q.k>=0&&q.k%2===0)fmn=Math.min(fmn,q.re);
   const cand=state.s3.lg?Array.from({length:30},(_,k)=>[1,2,5][k%3]*10**(Math.floor(k/3)-1)).filter(v=>hm(v)<=top):ticks(0,mmax).filter(v=>v>0&&hm(v)<=top+1e-9),tk=[[0,0]],ng=[];let last=0;
   for(const v of cand){const h=hm(v);if(h-last>.07){tk.push([v,h]);last=h}}last=0;if(fmn<0)for(const v of cand){const h=hm(v);if(v<=-fmn&&h-last>.07){ng.push([-v,-h]);last=h}}
   const lo=ng.length?ng[ng.length-1][1]:0;ln([XA,0,lo],[XA,0,top],mut,1);for(const[v,h]of[...ng,...tk]){ln([XA,0,h],[XA-.04,0,h],mut,1);hl([XA-.07,0,h],tf(v),v===0?ink:mut,'right')}hl([XA,0,top+.09],'|f(z)|',ink,'center')}
@@ -169,7 +170,7 @@ function drawSurf2D(ph){secPre();sg=ph==='bg'?bg:sf;const xOff = setCam();const 
  const pl=toPoly(BD.map(p=>[p[0],p[1],zc]),null,xOff).pts;fillPoly(pl,'rgba(128,128,128,.26)');sg.strokeStyle='rgba(110,108,104,.9)';sg.lineWidth=u;sg.stroke();
  const cs=contour();for(const[wd,col]of[[4.5,'#fff'],[2.4,'#111']]){sg.beginPath();for(let k=0;k<cs.length;k+=2){const a=proj(cs[k][0],cs[k][1],zc,xOff),b=proj(cs[k+1][0],cs[k+1][1],zc,xOff);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1])}sg.lineWidth=wd*u;sg.strokeStyle=col;sg.stroke()}
  for(const p of hi){const f=state.s3.upm==='gh'?p.q.gh:p.q.col,st=state.s3.upm!=='gh';p.pts?fillPoly(p.pts,f,st):fillQ(p.q,f,st)}}
- if(state.s3.showR&&tm>0)for(let[sgn,col,dash,wd]of[[0,CBLUE,[],2.6],[1,CRED,[6*u,5*u],2.4]]){sg.beginPath();sg.setLineDash(dash);for(let k=0;k<XS.length;k++){const x=XS[k],f=secF(x),pp=secP(x),v=f[0],h=sgn?(v<0?-1:1)*hm(Math.abs(v)):hm(Math.hypot(f[0],f[1])),s=proj((pp[0]-state.s3.cx3)/state.s3.R,(pp[1]-state.s3.cy3)/state.s3.R,h,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])}sg.strokeStyle=col;sg.lineWidth=wd*u;sg.stroke();sg.setLineDash([])}
+ if(state.s3.showR&&tm>0)for(let[sgn,col,dash,wd]of[[0,CBLUE,[],2.6],[1,CRED,[6*u,5*u],2.4]]){sg.beginPath();sg.setLineDash(dash);for(let k=0;k<XS.length;k++){const x=XS[k],f=[x.re,x.im],pp=[x.x,x.y],v=f[0],h=sgn?(v<0?-1:1)*hm(Math.abs(v)):hm(Math.hypot(f[0],f[1])),s=proj((pp[0]-state.s3.cx3)/state.s3.R,(pp[1]-state.s3.cy3)/state.s3.R,h,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])}sg.strokeStyle=col;sg.lineWidth=wd*u;sg.stroke();sg.setLineDash([])}
  {const XA=-1.18,a=proj(XA+.015,0,zc,xOff),t=proj(XA+.10,0,zc,xOff),sd=t[0]>=a[0]?1:-1,lb=state.s3.lv.toFixed(2),dx=a[0]-t[0],dy=a[1]-t[1],Ln=Math.hypot(dx,dy)||1,ux=dx/Ln,uy=dy/Ln,hd=6*u;
   sg.beginPath();sg.moveTo(t[0],t[1]);sg.lineTo(a[0],a[1]);sg.strokeStyle=ink;sg.lineWidth=1.5*u;sg.stroke();
   sg.beginPath();sg.moveTo(a[0],a[1]);sg.lineTo(a[0]-ux*hd-uy*hd*.5,a[1]-uy*hd+ux*hd*.5);sg.lineTo(a[0]-ux*hd+uy*hd*.5,a[1]-uy*hd-ux*hd*.5);sg.closePath();sg.fillStyle=ink;sg.fill();
@@ -181,7 +182,7 @@ function drawSurf2D(ph){secPre();sg=ph==='bg'?bg:sf;const xOff = setCam();const 
   sg.fillStyle='#ffd400';sg.strokeStyle='#111';sg.beginPath();sg.arc(t[0],t[1],6*u,0,TAU);sg.fill();sg.stroke();
  }
 
- secDraw3(ln,tx,zc,u);refCirc(u,ink,xOff);
+ SB.draw3(sg,ln,tx,zc,u);refCirc(u,ink,xOff);
  for(const r of getAnalysis().roots){if(Math.hypot(r[0]-state.s3.cx3,r[1]-state.s3.cy3)>state.s3.R||(state.s3.half&&r[1]<-1e-9))continue;const s=proj((r[0]-state.s3.cx3)/state.s3.R,(r[1]-state.s3.cy3)/state.s3.R,0,xOff);sg.fillStyle=RED;sg.strokeStyle='#fff';sg.lineWidth=2*u;sg.beginPath();sg.arc(s[0],s[1],5.5*u,0,TAU);sg.fill();sg.stroke();sg.strokeStyle='#000';sg.lineWidth=u;sg.beginPath();sg.arc(s[0],s[1],6.8*u,0,TAU);sg.stroke()}
 sg=sf}
 function refCirc(u,ink,xOff=0){const s=[1,2,5].flatMap(c=>[-2,-1,0,1].map(e=>c*10**e)).filter(v=>v<=state.s3.R/1.65).reduce((a,b)=>Math.max(a,b),.1),t1=state.s3.half?Math.PI:TAU,ox=-state.s3.cx3/state.s3.R,oy=-state.s3.cy3/state.s3.R,inW=(X,Y)=>state.s3.polar?X*X+Y*Y<=1.0001:(Math.abs(X)<=1.0001&&Y<=1.0001&&Y>=(state.s3.half?-1e-9:-1.0001));
@@ -375,37 +376,6 @@ function pick(e){if(state.pl.mode!=='new')return;if(g3)projAll();const r=sc.getB
  if(hit){state.pl.probe=hit;state.pl.START=hit.slice();probeUpdate()}}
 const ticks=(a,b)=>{const r=(b-a)/5,m=Math.pow(10,Math.floor(Math.log10(r))),s=(r/m<2?1:r/m<5?2:5)*m,o=[];for(let v=Math.ceil(a/s)*s;v<=b+s*1e-9;v+=s)o.push(Math.abs(v)<s*1e-9?0:v);return o};
 const tf=v=>String(+v.toPrecision(3)).replace('-','−');
-
-/* ---- Asse reale: caratteristiche (zeri di Re f, estremi di |f|), intervallo automatico, frecce sugli zeri della sola parte reale (1.3) ---- */
-const RKAPPA=6,SECC='#d100d1';let SBAD=false,SMSG='';
-Object.assign(state.sec,{SRE:true,SIM:true,SD:0,STH:0,SM:'A',SP:[{k:null,n:0,x:-1,y:0},{k:null,n:0,x:1,y:0}]});
-/* ---- Piano di sezione (1.4): retta z(t)=u·(t+i·d), u=exp(iθ). d=0, θ=0° = asse reale ---- */
-const secId=()=>state.sec.SD===0&&state.sec.STH%360===0,secCS=()=>{const a=state.sec.STH*Math.PI/180;return[Math.cos(a),Math.sin(a)]},secP=t=>{const[c,s]=secCS();return[t*c-state.sec.SD*s,t*s+state.sec.SD*c]},secF=t=>{const p=secP(t);return F(p[0],p[1])},secT0=()=>{const[c,s]=secCS();return state.s3.cx3*c+state.s3.cy3*s},secTm=()=>{const[c,s]=secCS(),o=-state.s3.cx3*s+state.s3.cy3*c-state.sec.SD;return Math.abs(o)<state.s3.R?Math.sqrt(state.s3.R*state.s3.R-o*o):0};
-function secClip(x0,x1,y0,y1){const[c,s]=secCS();let a=-1e9,b=1e9;for(const[o,d,lo,hi]of[[-state.sec.SD*s,c,x0,x1],[state.sec.SD*c,s,y0,y1]]){if(Math.abs(d)<1e-12){if(o<lo||o>hi)return null}else{const p=(lo-o)/d,q=(hi-o)/d;a=Math.max(a,Math.min(p,q));b=Math.min(b,Math.max(p,q))}}return a<b?[a,b]:null}
-function secRoots(){const[c,s]=secCS(),o=[];for(const r of getAnalysis().roots){const n=-r[0]*s+r[1]*c-state.sec.SD;if(Math.abs(n)<=1e-9*(1+Math.hypot(r[0],r[1])))o.push(r[0]*c+r[1]*s)}return o}
-function secCoef(){const[c,s]=secCS(),wx=-state.sec.SD*s,wy=state.sec.SD*c,A=state.poly.K.slice(),B=state.poly.KJ.slice();for(let i=0;i<8;i++)for(let k=7;k>=i;k--){A[k]+=wx*A[k+1]-wy*B[k+1];B[k]+=wx*B[k+1]+wy*A[k+1]}
- let pr=1,pi=0;for(let k=0;k<9;k++){const a=A[k],b=B[k];A[k]=a*pr-b*pi;B[k]=a*pi+b*pr;const q=pr*c-pi*s;pi=pr*s+pi*c;pr=q}return[A,B]}
-function secDrawPlan(X,Y,u){if(!state.sec.SECV)return;secBad(pg,u,8*u,8*u);const pp=Math.min(pc.width,pc.height)/(2*state.pl.vs),hx=pc.width/2/pp,hy=pc.height/2/pp,P=secClip(state.pl.vcx-hx,state.pl.vcx+hx,state.pl.vcy-hy,state.pl.vcy+hy);if(!P)return;const a=secP(P[0]),b=secP(P[1]),[c,s]=secCS();pg.save();pg.lineCap='round';
- for(const[w,col,d]of[[4.5,'rgba(0,0,0,.55)',[]],[2.4,SECC,[9*u,5*u]]]){pg.setLineDash(d);pg.lineWidth=w*u;pg.strokeStyle=col;pg.beginPath();pg.moveTo(X(a[0]),Y(a[1]));pg.lineTo(X(b[0]),Y(b[1]));pg.stroke()}
- pg.setLineDash([]);const zx=-state.sec.SD*s,zy=state.sec.SD*c,tl=9*u/pp;if(zx>=state.pl.vcx-hx&&zx<=state.pl.vcx+hx&&zy>=state.pl.vcy-hy&&zy<=state.pl.vcy+hy){pg.beginPath();pg.moveTo(X(zx+s*tl),Y(zy-c*tl));pg.lineTo(X(zx-s*tl),Y(zy+c*tl));pg.lineWidth=3.2*u;pg.strokeStyle=SECC;pg.stroke();
-  pg.font=`600 ${11*u}px system-ui`;pg.textAlign='center';pg.textBaseline='middle';const lx=X(zx-s*tl*2.6),ly=Y(zy+c*tl*2.6);pg.lineWidth=3.2*u;pg.strokeStyle='rgba(0,0,0,.7)';pg.strokeText('t=0',lx,ly);pg.fillStyle='#fff';pg.fillText('t=0',lx,ly)}pg.restore()}
-function secDraw3(ln,tx,zc,u){if(!state.sec.SECV)return;secBad(sg,u,8*u,8*u);const P=secClip(state.s3.cx3-state.s3.R,state.s3.cx3+state.s3.R,state.s3.cy3-state.s3.R,state.s3.cy3+state.s3.R);if(!P)return;const nz=p=>[(p[0]-state.s3.cx3)/state.s3.R,(p[1]-state.s3.cy3)/state.s3.R],A=nz(secP(P[0])),B=nz(secP(P[1])),D=[4*u,4*u];
- ln([A[0],A[1],0],[B[0],B[1],0],'rgba(255,255,255,.85)',4);ln([A[0],A[1],0],[B[0],B[1],0],SECC,2.2);
- ln([A[0],A[1],zc],[B[0],B[1],zc],SECC,1.2,D);ln([A[0],A[1],0],[A[0],A[1],zc],SECC,1.2,D);ln([B[0],B[1],0],[B[0],B[1],zc],SECC,1.2,D);
- const[c,s]=secCS(),zx=(-state.sec.SD*s-state.s3.cx3)/state.s3.R,zy=(state.sec.SD*c-state.s3.cy3)/state.s3.R;if(Math.abs(zx)<=1&&Math.abs(zy)<=1){ln([zx+s*.035,zy-c*.035,0],[zx-s*.035,zy+c*.035,0],SECC,3.2);tx([zx-s*.09,zy+c*.09,0],'t=0',SECC)}}
-function secRes(){let ch=false;state.sec.SP.forEach((p,i)=>{if(p.k!==null){if(getAnalysis().roots.length!==p.n||!getAnalysis().roots[p.k]){p.k=null;SMSG+=`Punto ${i+1}: la radice collegata non esiste più o è cambiata; il punto resta libero nelle ultime coordinate. `;ch=true}else if(getAnalysis().roots[p.k][0]!==p.x||getAnalysis().roots[p.k][1]!==p.y){p.x=getAnalysis().roots[p.k][0];p.y=getAnalysis().roots[p.k][1];ch=true}}});return ch}
-function secDer(){const dx=state.sec.SP[1].x-state.sec.SP[0].x,dy=state.sec.SP[1].y-state.sec.SP[0].y,L=Math.hypot(dx,dy),tol=1e-9*(1+Math.max(Math.hypot(state.sec.SP[0].x,state.sec.SP[0].y),Math.hypot(state.sec.SP[1].x,state.sec.SP[1].y)));if(!(L>tol)||!isFinite(L))return null;const c=dx/L,s=dy/L;return{d:c*state.sec.SP[0].y-s*state.sec.SP[0].x,th:((Math.atan2(s,c)*180/Math.PI)%360+360)%360,c,s}}
-function secPre(){if(state.sec.SM!=='B')return;let ch=secRes();const D=secDer(),bad=!D;if(bad!==SBAD){SBAD=bad;ch=true}if(D&&(D.d!==state.sec.SD||D.th!==state.sec.STH)){state.sec.SD=D.d;state.sec.STH=D.th;ch=true}if(ch)secSync()}
-function secBad(c,u,x,y){if(!SBAD)return;c.save();c.font=`600 ${11*u}px system-ui`;c.textAlign='left';c.textBaseline='top';c.fillStyle='#d62728';c.fillText('Servono due punti distinti: sezione precedente',x,y);c.restore()}
-function secLbl(){secBad(rg,dpr,58*dpr,40*dpr);const u=dpr;rg.save();rg.font=`600 ${11*u}px system-ui`;rg.textAlign='left';rg.textBaseline='top';const t='t — coordinata lungo la sezione';rg.lineWidth=3.2*u;rg.strokeStyle=css('--card');rg.strokeText(t,58*u,14*u);rg.fillStyle=css('--mut');rg.fillText(t,58*u,14*u);if(!secId()){const q=`d = ${tf(state.sec.SD)}, θ = ${tf(state.sec.STH)}°`;rg.strokeText(q,58*u,27*u);rg.fillText(q,58*u,27*u)}rg.restore()}
-function drawReal(){secPre();if(secId()){drawReal0();secLbl();rcur();return}const[A,B]=secCoef();SOV={K:A,KJ:B,RT:secRoots().map(t=>[t,0]),CX:[]};RFC={fv:-1,c:null};{const sc=Math.max(1e-300,...A.map(Math.abs),...B.map(Math.abs));if(B.every(v=>Math.abs(v)<=1e-9*sc)){SOV.KJ=B.map(()=>0);const co=coList(SOV.K,SOV.KJ),n=co.length-1,cr=n>1?rtsC(co.slice(0,-1).map((c,k)=>[c[0]*(n-k),c[1]*(n-k)])):[];SOV.CX=cr.filter(r=>Math.abs(r[1])<=1e-9*(1+Math.abs(r[0]))).map(r=>{const x=r[0],h=1e-3,q=F(x-h,0)[0]+F(x+h,0)[0]-2*F(x,0)[0];return{x,y:F(x,0)[0],t:q<-1e-9?'max':q>1e-9?'min':'flesso'}})}}
- try{drawReal0()}finally{SOV=null;RFC={fv:-1,c:null}}secLbl();rcur()}
-function realZerosOf(ca){let sc=0;for(const v of ca)sc=Math.max(sc,Math.abs(v));let n=ca.length-1;while(n>0&&Math.abs(ca[n])<1e-12*sc)n--;if(n<1||!sc)return[];
- const P=x=>{let a=0;for(let k=n;k>=0;k--)a=a*x+ca[k];return a},D=x=>{let a=0;for(let k=n;k>=1;k--)a=a*x+k*ca[k];return a},co=[];for(let k=n;k>=0;k--)co.push([ca[k],0]);
- const o=[];for(const r of rtsC(co)){if(Math.abs(r[1])>1e-6*(1+Math.abs(r[0])))continue;let x=r[0];for(let i=0;i<4;i++){const d=D(x);if(!d)break;const t=x-P(x)/d;if(Math.abs(P(t))<=Math.abs(P(x)))x=t;else break}o.push(x)}
- o.sort((a,b)=>a-b);return o.filter((x,i)=>!i||x-o[i-1]>1e-7*(1+Math.abs(x)))}
-const pmul=(a,b)=>{const c=Array(a.length+b.length-1).fill(0);a.forEach((u,i)=>b.forEach((v,j)=>{c[i+j]+=u*v}));return c},pder=a=>a.slice(1).map((v,k)=>v*(k+1));
-let RFC={fv:-1,c:null};
 /* lettura del cursore (1.5; Re f e Im f dalla 1.6; pannello sovrapposto a schermo intero dalla 1.7, alimentato da questa stessa funzione), uguale nel piano di Gauss e nella sezione: z, |z|, arg z, Re f(z), Im f(z), |f(z)|, arg f(z). arg z in (−180°,180°]; arg f(z) in [0°,360°) come nel grafico della fase,
    «non definita» se |f| ≤ tz. Ogni voce è non divisibile: a capo solo tra una voce e l'altra. Valori e formati numerici invariati (5 cifre significative, angoli a 2 decimali). */
 const TINY=1e-4;
@@ -423,71 +393,7 @@ const curHTML=a=>'Cursore: '+a.map((t,i)=>`<span class="it">${t}${i<a.length-1?'
 function eolFix(el){if(!el||el.offsetParent===null)return;const it=el.querySelectorAll('.it');for(let i=0;i<it.length-1;i++){const sp=it[i].querySelector('.sp');if(sp)sp.style.visibility=it[i+1].offsetTop>it[i].offsetTop+2?'hidden':''}}
 const eolAll=()=>{eolFix($('chipv'));eolFix($('rcur'));eolFix($('rcur2'))};
 const CUR_GH=curHTML(['z = -1.53e32 − 1.53e32i','|z| = 1.53e32','arg z = -179.9°','Re f(z) = -1.53e32','Im f(z) = -1.53e32','|f(z)| = 1.53e32','arg f(z) = non definita']);
-let RG=null,RTZ=0,RCP=null,RMB=.75,fsDown=!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches),_modb='',RH2=0;
-/* 1.7: bordo inferiore dell'area del modulo (px CSS dall'alto del contenitore) per la posizione «in basso» del pannello a schermo intero */
-function fsLay(){const v=Math.round(RMB*rl.clientHeight)+'px';if(v!==_modb){_modb=v;$('wr').style.setProperty('--modb',v)}}
-function rcur(){const el=$('rcur');if(!el)return;let s='Cursore: ?';
- if(RCP&&RV&&RG){const b=rl.getBoundingClientRect(),px=(RCP.x-b.left)*rl.width/b.width,py=(RCP.y-b.top)*rl.height/b.height;
-  if(px>=RG[0]&&px<=RG[0]+RG[1]&&py>=RG[2]&&py<=RG[3]){const t=RV[0]+(px-RG[0])/RG[1]*(RV[1]-RV[0]),p=secP(t),a=curItems(p[0],p[1],F(p[0],p[1]),RTZ);if(a)s=curHTML(a)}}
- el.innerHTML=s;const e2=$('rcur2');if(e2){/* pannello a schermo intero: senza dati mantiene l'ultima altezza, così il pulsante non si sposta sotto il puntatore */const k=e2.parentNode,nd=s==='Cursore: ?';k.style.minHeight=nd&&RH2?RH2+'px':'';e2.innerHTML=s;eolFix(e2);if(!nd&&k.offsetParent!==null)RH2=k.offsetHeight}eolFix(el)}
-/* coefficienti non tutti reali: zeri di Re f(z(t)) (radici vere se anche Im f = 0, altrimenti «incroci») ed estremi di |f(z(t))|; calcolati una volta per versione di f */
-function reFeat(){if(RFC.fv===state.poly.version&&RFC.c)return RFC.c;const Pr=pcur().K.slice(),Pi=pcur().KJ.slice(),cross=[],roots=[],ext=[];
- for(const x of realZerosOf(Pr)){const q=F(x,0);let s=0;for(let k=0;k<9;k++)s+=Math.hypot(pcur().K[k],pcur().KJ[k])*Math.abs(x)**k;if(Math.hypot(q[0],q[1])<=1e-9*s)roots.push(x);else cross.push({x,im:q[1]})}
- const g1=pmul(Pr,pder(Pr)),g2=pmul(Pi,pder(Pi)),g=g1.map((v,k)=>v+g2[k]);
- for(const x of realZerosOf(g)){const q=F(x,0);ext.push({x,h:Math.hypot(q[0],q[1])})}
- return RFC={fv:state.poly.version,c:{cross,roots,ext}}.c}
-/* Intervallo x automatico: parte da [x0,x1] e, se |f| vi diventa molto più grande degli estremi significativi (> RKAPPA volte il più alto),
-   sceglie la finestra contigua di caratteristiche (radici, estremi, incroci) che ne contiene di più con max|f| ≤ RKAPPA·H. I valori non sono alterati;
-   ciò che resta fuori viene elencato nella didascalia. Se la finestra di partenza è già leggibile non cambia nulla. */
-function autoRange(x0,x1){const M=480,hv=[];for(let k=0;k<=M;k++){const q=F(x0+(x1-x0)*k/M,0);hv.push(Math.hypot(q[0],q[1]))}
- let fe=[];if(hasIm()){const c=reFeat();fe=[...c.roots.map(x=>({x,k:'r',h:0})),...c.ext.map(p=>({x:p.x,k:'e',h:p.h})),...c.cross.map(p=>({x:p.x,k:'c',h:Math.abs(p.im)}))]}
- else fe=[...rtcur().filter(r=>r[1]===0).map(r=>({x:r[0],k:'r',h:0})),...cxcur().filter(p=>p.t!=='flesso').map(p=>({x:p.x,k:'e',h:Math.abs(p.y)}))];
- fe=fe.filter(p=>p.x>=x0&&p.x<=x1).sort((p,q)=>p.x-q.x);const ex=fe.filter(p=>p.k==='e');if(!ex.length)return null;
- const H=Math.max(...ex.map(p=>p.h)),cap=RKAPPA*H,mx0=Math.max(...hv);if(mx0<=cap)return null;
- const W=x1-x0,ix=x=>Math.max(0,Math.min(M,Math.round((x-x0)/W*M))),wmax=(a,b)=>{let m=0;for(let k=ix(a);k<=ix(b);k++)m=Math.max(m,hv[k]);return m},wt={r:1,e:2,c:1};
- let best=null;for(let i=0;i<fe.length;i++)for(let j=i;j<fe.length;j++){const sp=fe[j].x-fe[i].x,m=Math.max(.1*sp,.01*W),st=W/M;let a=Math.max(x0,fe[i].x-m),b=Math.min(x1,fe[j].x+m);while(a<fe[i].x&&hv[ix(a)]>cap)a+=st;while(b>fe[j].x&&hv[ix(b)]>cap)b-=st;a=Math.min(a,fe[i].x);b=Math.max(b,fe[j].x);const ym=wmax(a,b);if(ym>cap)continue;
-  let sc=0;for(const p of fe)if(p.x>=a&&p.x<=b)sc+=wt[p.k];if(!best||sc>best.sc||(sc===best.sc&&ym<best.ym))best={a,b,sc,ym}}
- if(!best)return null;const pd=.025*(best.b-best.a);best.a=Math.max(x0,best.a-pd);best.b=Math.min(x1,best.b+pd);const out=fe.filter(p=>p.x<best.a||p.x>best.b);return{a:best.a,b:best.b,out,mx0}}
-const rdesc=p=>p.k==='c'?`Re f = 0 in x = ${tf(p.x)} (Im f = ${tf(p.im!==undefined?p.im:p.h)})`:p.k==='e'?`estremo di |f| in x = ${tf(p.x)} (|f| = ${tf(p.h)})`:`radice reale x = ${tf(p.x)}`;
-/* grafico inferiore: arg f(z(t)) in [0°,360°); polilinea interrotta ai salti 360°↔0° (con raccordo ai bordi), agli zeri noti e dove |f| ≤ 1e-9·max|f| */
-function drawPhase(xs,ms,ys,zi,xa,xb,X,ml,pw,top,ph,u,ink,mut,bd){const Y=a=>top+ph*(1-a/360),mx=Math.max(...ms.filter(isFinite),0),tz=1e-9*mx;RTZ=tz;const rt=[...rtcur().filter(r=>r[1]===0).map(r=>r[0]),...(hasIm()?reFeat().roots:[])];
- rg.font=`${11*u}px system-ui`;rg.textBaseline='middle';
- for(const a of[0,90,180,270,360]){rg.beginPath();rg.moveTo(ml,Y(a));rg.lineTo(ml+pw,Y(a));rg.strokeStyle=bd;rg.lineWidth=u;rg.stroke();rg.fillStyle=mut;rg.textAlign='right';rg.fillText(a+'°',ml-6*u,Y(a))}
- for(const t of ticks(xa,xb)){rg.beginPath();rg.moveTo(X(t),top);rg.lineTo(X(t),top+ph);rg.strokeStyle=t===0?ink:bd;rg.stroke();rg.fillStyle=mut;rg.textAlign='center';rg.fillText(tf(t),X(t),top+ph+11*u)}
- rg.textAlign='left';rg.fillStyle=mut;rg.fillText('arg f(z)',ml+6*u,top+9*u);
- rg.save();rg.beginPath();rg.rect(ml,top,pw,ph);rg.clip();rg.strokeStyle=CBLUE;rg.lineWidth=2.2*u;rg.lineJoin='round';rg.beginPath();let pa=null,px=0;
- const mv=(x,a)=>rg.moveTo(X(x),Y(a)),lt=(x,a)=>rg.lineTo(X(x),Y(a));
- for(let k=0;k<xs.length;k++){const z=ms[k]>tz&&isFinite(ms[k])&&isFinite(zi[k])&&isFinite(ys[k]);if(!z){pa=null;continue}let a=Math.atan2(zi[k],ys[k])*180/Math.PI;if(a<0)a+=360;if(a>=360)a=0;
-  if(pa!==null&&rt.some(r=>r>Math.min(px,xs[k])&&r<=Math.max(px,xs[k])))pa=null;
-  if(pa===null)mv(xs[k],a);else if(Math.abs(a-pa)>180){const b=a>pa?a-360:a+360,e=a>pa?0:360,f=(e-pa)/(b-pa),xm=px+(xs[k]-px)*f;lt(xm,e);mv(xm,360-e);lt(xs[k],a)}else lt(xs[k],a);pa=a;px=xs[k]}
- rg.stroke();rg.setLineDash([2*u,4*u]);rg.strokeStyle=RED;rg.lineWidth=1.6*u;for(const r of rt){if(r<xa||r>xb)continue;rg.beginPath();rg.moveTo(X(r),top);rg.lineTo(X(r),top+ph);rg.stroke()}rg.setLineDash([]);rg.restore()}
-function drawReal0(){const w=rl.width,h=rl.height,u=dpr,ink=css('--fg'),mut=css('--mut'),bd=css('--bd'),N=400,xs=[],ys=[],zi=[];rg.clearRect(0,0,w,h);let xa=-state.s3.R,xb=state.s3.R,lo=0,hi=0,zy=null,zd=false,au=null;if(state.sec.rzoom){const f=[...rtcur().filter(r=>r[1]===0).map(r=>[r[0],0]),...cxcur().filter(p=>p.t!=='flesso').map(p=>[p.x,p.y])];if(f.length){zd=true;const fx=f.map(p=>p[0]),fy=f.map(p=>p[1]),m=Math.max(.3,(Math.max(...fx)-Math.min(...fx))*.12);xa=Math.min(...fx)-m;xb=Math.max(...fx)+m;zy=[Math.min(...fy),Math.max(...f.map(p=>{const q=F(p[0],0);return Math.hypot(q[0],q[1])}))]}}
- if(!zd&&!state.sec.rx&&rauto){au=autoRange(-state.s3.R,state.s3.R);if(au){xa=au.a;xb=au.b}}
- if(state.sec.rx){xa=state.sec.rx[0]-state.sec.rx[1];xb=state.sec.rx[0]+state.sec.rx[1];zy=null}RV=[xa,xb];const ms=[];for(let k=0;k<=N;k++){const x=xa+(xb-xa)*k/N,q=F(x,0),y=q[0],m=Math.hypot(q[0],q[1]);xs.push(x);ys.push(y);ms.push(m);zi.push(q[1]);lo=Math.min(lo,y,q[1]);hi=Math.max(hi,m)}
- if(zy){lo=zy[0];hi=zy[1]}{const key=[xa,xb,state.sec.SM,state.sec.SD,state.sec.STH].join();if(RYH){if(RYH.key===key){lo=RYH.lo;hi=RYH.hi}else RYH=null}RYL={key,lo,hi}}if(hi-lo<1e-9){lo-=1;hi+=1}const pd=(hi-lo)*.08;lo-=pd;hi+=pd;const ml=52*u,mb=22*u,mt=10*u,mr=10*u,GP=12*u,pw=w-ml-mr,HV=h-mt-mb-GP,ph=HV*.75,pf=HV*.25,X=x=>ml+(x-xa)/(xb-xa)*pw,Y=y=>mt+(hi-y)/(hi-lo)*ph;RG=[ml,pw,mt,h-mb];{const y0=mt+ph+GP/2;rg.fillStyle=css('--phbg');rg.fillRect(0,y0,w,h-y0)}RMB=(mt+ph)/h;fsLay();
- rg.font=`${11*u}px system-ui`;rg.textBaseline='middle';
- for(const t of ticks(lo,hi)){rg.beginPath();rg.moveTo(ml,Y(t));rg.lineTo(ml+pw,Y(t));rg.strokeStyle=t===0?ink:bd;rg.lineWidth=u;rg.stroke();rg.fillStyle=mut;rg.textAlign='right';rg.fillText(tf(t),ml-6*u,Y(t))}
- for(const t of ticks(xa,xb)){rg.beginPath();rg.moveTo(X(t),mt);rg.lineTo(X(t),mt+ph);rg.strokeStyle=t===0?ink:bd;rg.stroke();rg.fillStyle=mut;rg.textAlign='center';}
- rg.save();rg.beginPath();rg.rect(ml,mt,pw,ph);rg.clip();
- rg.beginPath();xs.forEach((x,k)=>{k?rg.lineTo(X(x),Y(ms[k])):rg.moveTo(X(x),Y(ms[k]))});rg.strokeStyle=CBLUE;rg.lineWidth=2.6*u;rg.lineJoin='round';rg.stroke();
- if(state.sec.SRE){rg.beginPath();xs.forEach((x,k)=>{k?rg.lineTo(X(x),Y(ys[k])):rg.moveTo(X(x),Y(ys[k]))});rg.setLineDash([7*u,5*u]);rg.strokeStyle=CRED;rg.lineWidth=2.4*u;rg.stroke();rg.setLineDash([])}
-  if(state.sec.SIM){rg.save();rg.beginPath();zi.forEach((v,k)=>{k?rg.lineTo(X(xs[k]),Y(v)):rg.moveTo(X(xs[k]),Y(v))});rg.setLineDash([.1*u,6*u]);rg.lineCap='round';rg.strokeStyle=CGRN;rg.lineWidth=2.6*u;rg.stroke();rg.restore()}
-  rg.restore();
- for(const p of cxcur()){if(!state.sec.SRE||p.x<xa||p.x>xb||p.t==='flesso')continue;rg.beginPath();rg.arc(X(p.x),Y(p.y),5*u,0,TAU);rg.fillStyle=css('--card');rg.fill();rg.lineWidth=2*u;rg.strokeStyle=ink;rg.stroke();rg.fillStyle=ink;rg.textAlign='center';rg.fillText(`${p.t} ${tf(p.y)}`,X(p.x),Y(p.y)+(p.t==='max'?-14*u:14*u))}
- for(const r of rtcur()){if(r[1]!==0||r[0]<xa||r[0]>xb)continue;rg.beginPath();rg.arc(X(r[0]),Y(0),5.5*u,0,TAU);rg.fillStyle=RED;rg.fill();rg.lineWidth=2*u;rg.strokeStyle='#fff';rg.stroke()}
- if(hasIm()){const c=reFeat(),dot=x=>{rg.beginPath();rg.arc(X(x),Y(0),5.5*u,0,TAU);rg.fillStyle=RED;rg.fill();rg.lineWidth=2*u;rg.strokeStyle='#fff';rg.stroke()};
-  for(const x of c.roots)if(x>=xa&&x<=xb)dot(x);/* vere radici reali: Re f = Im f = 0 */
-  const AO='#f28c00',L0=24*u,fs=11*u,bx=[],hit=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];rg.font=`600 ${fs}px system-ui`;rg.textBaseline='middle';rg.textAlign='center';
-  for(const p of c.cross){if(p.x<xa||p.x>xb)continue;const x=X(p.x),y0=Y(0),txt=`Im f(z) = ${tf(p.im)}`,tw2=rg.measureText(txt).width,lx=Math.max(ml+tw2/2+2*u,Math.min(ml+pw-tw2/2-2*u,x));
-   const sides=p.im>=0?[-1,1]:[1,-1];let pick=null;
-   for(const d of sides){for(const ex of[0,16*u,32*u]){const ty=y0+d*(L0+ex),ly=ty+d*(fs*.8),r=[lx-tw2/2-2*u,ly-fs*.65,lx+tw2/2+2*u,ly+fs*.65];if(ly-fs<mt||ly+fs>mt+ph)continue;if(bx.some(b=>hit(r,b)))continue;if(!pick)pick={d,ty,ly,r}}if(pick)break}
-   if(!pick){const d=sides[0],ty=y0+d*L0;pick={d,ty,ly:ty+d*fs*.8,r:[lx-tw2/2,ty,lx+tw2/2,ty+fs]}}
-   bx.push(pick.r,[x-3*u,Math.min(y0,pick.ty),x+3*u,Math.max(y0,pick.ty)]);
-   rg.strokeStyle=AO;rg.fillStyle=AO;rg.lineWidth=2.6*u;rg.lineCap='round';rg.beginPath();rg.moveTo(x,pick.ty);rg.lineTo(x,y0+pick.d*8*u);rg.stroke();
-   rg.beginPath();rg.moveTo(x,y0);rg.lineTo(x-5*u,y0+pick.d*9*u);rg.lineTo(x+5*u,y0+pick.d*9*u);rg.closePath();rg.fill();
-   rg.lineWidth=3.2*u;rg.lineJoin='round';rg.strokeStyle=css('--card');rg.strokeText(txt,lx,pick.ly);rg.fillStyle=ink;rg.fillText(txt,lx,pick.ly)}}
- drawPhase(xs,ms,ys,zi,xa,xb,X,ml,pw,mt+ph+GP,pf,u,ink,mut,bd);
- {const el=$('ranote');if(el)el.textContent=au?`Intervallo x automatico: da ${tf(au.a)} a ${tf(au.b)} (su [−R, R] |f| arriva a ${tf(au.mx0)} e schiaccerebbe i dettagli).`+(au.out.length?' Fuori intervallo: '+au.out.slice(0,4).map(rdesc).join('; ')+(au.out.length>4?'; …':'')+'. «Auto» li mostra tutti, disattivandolo.':''):''}}
+let fsDown=!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
 function planLabels(w,h,u,X,Y){const T=(s,x,y,f,k)=>{pg.lineWidth=3.2*u;pg.strokeStyle=k;pg.strokeText(s,x,y);pg.fillStyle=f;pg.fillText(s,x,y)},WH='#fff',HD='rgba(0,0,0,.7)';
  pg.font=`600 ${11*u}px system-ui`;pg.textAlign='center';pg.textBaseline='middle';pg.lineJoin='round';
  if(!state.s3.polar){for(const t of ticks(state.pl.vcx-state.pl.vs,state.pl.vcx+state.pl.vs))T(tf(t),X(t),h-9*u,WH,HD);for(const t of ticks(state.pl.vcy-state.pl.vs,state.pl.vcy+state.pl.vs))T(tf(t),20*u,Y(t),WH,HD)}
@@ -531,12 +437,12 @@ function phaseLabels(w,h,u,X,Y){if(state.pl.mode!=='dom'||!MK[state.s3.pph])retu
  for(const s of mk.n===12?[1,2,3,4,6,12]:[1,2,4,8]){const set=lab.filter(l=>l.j%s===0);let bad=false;for(let i=0;i<set.length&&!bad;i++)for(let k=i+1;k<set.length;k++)if(hit(set[i],set[k])){bad=true;break}if(!bad){keep=set;break}}
  if(!keep){keep=[];for(const l of lab.filter(l=>l.j===0).sort((a,b)=>b.tot-a.tot))if(!keep.some(k=>hit(k,l)))keep.push(l)}
  pg.textAlign='center';pg.textBaseline='middle';pg.lineJoin='round';for(const l of keep){pg.lineWidth=3.4*u;pg.strokeStyle='rgba(0,0,0,.8)';pg.strokeText(l.txt,l.x,l.y);pg.fillStyle=`rgb(${col})`;pg.fillText(l.txt,l.x,l.y)}pg.restore()}
-function drawPlan(){secPre();const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),hx=w/2/pp,hy=h/2/pp,X=x=>w/2+(x-state.pl.vcx)*pp,Y=y=>h/2-(y-state.pl.vcy)*pp;pg.clearRect(0,0,w,h);pg.lineWidth=u;pg.strokeStyle='rgba(255,255,255,.3)';pg.beginPath();
+function drawPlan(){SB.pre();const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),hx=w/2/pp,hy=h/2/pp,X=x=>w/2+(x-state.pl.vcx)*pp,Y=y=>h/2-(y-state.pl.vcy)*pp;pg.clearRect(0,0,w,h);pg.lineWidth=u;pg.strokeStyle='rgba(255,255,255,.3)';pg.beginPath();
  if(!state.s3.polar){for(const t of ticks(state.pl.vcx-hx,state.pl.vcx+hx)){pg.moveTo(X(t),0);pg.lineTo(X(t),h)}for(const t of ticks(state.pl.vcy-hy,state.pl.vcy+hy)){pg.moveTo(0,Y(t));pg.lineTo(w,Y(t))}}
  else{const mr=Math.hypot(Math.abs(state.pl.vcx)+hx,Math.abs(state.pl.vcy)+hy);for(const t of ticks(0,mr)){if(t<=0)continue;pg.moveTo(X(0),Y(0));pg.arc(X(0),Y(0),t*pp,0,TAU)}for(let k=0;k<12;k++){pg.moveTo(X(0),Y(0));pg.lineTo(X(0)+Math.cos(k*Math.PI/6)*mr*pp,Y(0)-Math.sin(k*Math.PI/6)*mr*pp)}}
  pg.stroke();pg.strokeStyle='rgba(255,255,255,.7)';pg.beginPath();pg.moveTo(0,Y(0));pg.lineTo(w,Y(0));pg.moveTo(X(0),0);pg.lineTo(X(0),h);pg.stroke();
  if(state.s3.half){const y0=Y(0),yc=Math.max(0,y0);if(yc<h){pg.save();pg.beginPath();pg.rect(0,yc,w,h-yc);pg.clip();pg.globalAlpha=.82;pg.fillStyle=css('--bg');pg.fillRect(0,yc,w,h-yc);pg.globalAlpha=.4;pg.strokeStyle=css('--mut');pg.lineWidth=u;pg.beginPath();for(let x=-h;x<w;x+=12*u){pg.moveTo(x,h);pg.lineTo(x+h,0)}pg.stroke();if(y0>=0&&y0<=h){pg.globalAlpha=.85;pg.strokeStyle=css('--fg');pg.lineWidth=1.5*u;pg.beginPath();pg.moveTo(0,y0);pg.lineTo(w,y0);pg.stroke()}pg.restore()}}
- secDrawPlan(X,Y,u);planLabels(w,h,u,X,Y);phaseLabels(w,h,u,X,Y);
+ SB.drawPlan(pg,pc,X,Y,u);planLabels(w,h,u,X,Y);phaseLabels(w,h,u,X,Y);
  
  if(state.pl.mode==='new'||pdot){
   if(state.pl.mode==='new'){pg.strokeStyle='#fff';pg.lineWidth=2*u;pg.lineJoin='round';pg.beginPath();path.forEach((p,i)=>i?pg.lineTo(X(p[0]),Y(p[1])):pg.moveTo(X(p[0]),Y(p[1])));pg.stroke();
@@ -564,19 +470,19 @@ function calc(){
  const f=F(state.pl.probe[0],state.pl.probe[1]);path=[state.pl.probe.slice()];let p=state.pl.probe,n=0,cv=mod(p[0],p[1])<1e-9;while(!cv&&n<200){const q=newton(p[0],p[1]);if(!q)break;n++;if(n<=40)path.push(q);p=q;cv=mod(q[0],q[1])<1e-9}
  const l=p;$('probe').innerHTML=`<div>z = ${fmt(state.pl.probe)}</div><div>${pol(state.pl.probe[0],state.pl.probe[1])}</div><div>f(z) = ${fmt(f)}</div><div>|f(z)| = ${Math.hypot(f[0],f[1]).toFixed(4)}, arg f = ${(Math.atan2(f[1],f[0])*180/Math.PI).toFixed(1)}°</div>`+(getAnalysis().roots.length?`<div style="color:var(--mut);margin-top:4px">${cv?`Newton converge verso z<sub>${nearest(l[0],l[1])}</sub> in ${n} passi.`:`Newton non converge entro ${n} passi (|f| = ${mod(l[0],l[1]).toPrecision(3)}).`}</div>`:'')+`<div style="margin-top:6px"><b id="phon" role="button" tabindex="0" title="Disattiva i bacini di Newton e torna alla modalità fase" style="color:#3b82f6;cursor:pointer">Modalità fase</b></div>`}
 const probeUpdate=()=>{calc();drawPlan();drawSurf()};
-const full=()=>{analyze();calc();texts();secPre();secSync();renderPlan();drawSurf();drawReal()},fullLv=()=>{texts();renderPlan();drawSurf()};
+const full=()=>{analyze();calc();texts();SB.pre();SB.sync();renderPlan();drawSurf();SB.draw()},fullLv=()=>{texts();renderPlan();drawSurf()};
 const rebuild=()=>{analyze();build();full()};
-function size(){dpr=Math.min(2,window.devicePixelRatio||1);{const q0=pc.parentNode.getBoundingClientRect(),w=Math.round(q0.width*dpr),h=Math.round(q0.height*dpr);pc.width=glc.width=w;pc.height=glc.height=h}const q=sc.getBoundingClientRect();sc.width=Math.round(q.width*dpr);sc.height=Math.round(q.height*dpr);sb.width=sgl.width=sc.width;sb.height=sgl.height=sc.height;
+function size(){dpr=Math.min(2,window.devicePixelRatio||1);SB.setDpr(dpr);{const q0=pc.parentNode.getBoundingClientRect(),w=Math.round(q0.width*dpr),h=Math.round(q0.height*dpr);pc.width=glc.width=w;pc.height=glc.height=h}const q=sc.getBoundingClientRect();sc.width=Math.round(q.width*dpr);sc.height=Math.round(q.height*dpr);sb.width=sgl.width=sc.width;sb.height=sgl.height=sc.height;
  const rw=Math.round(rl.getBoundingClientRect().width*dpr);rl.width=rw;rl.height=Math.round(rl.getBoundingClientRect().height*dpr)||rw;if(XN){build();full()}}
 const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
 const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;tw=null;state.sec.rx=null};
 /* ===== Coefficienti complessi, conversioni, nuovo editor di f(z) (bozza + conferma) ===== */
-const hasIm=()=>pcur().KJ.some(v=>v!==0);
+const hasIm=()=>state.poly.KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
 const clonePages=p=>p.map(q=>({a:q.a.slice(),m:q.m}));
 const leadOf=(Kr,Ki)=>{const n=effDeg(Kr,Ki);return[Kr[n],Ki[n]]};
 const getFact=()=>getAnalysis().groups;
-function analyze(){const v=state.poly.version;if(AV===v)return;AV=v;if(!AHOLD)RYH=null;getAnalysis()}
+function analyze(){const v=state.poly.version;if(AV===v)return;AV=v;if(!AHOLD)SB.yForget();getAnalysis()}
 const normHTML=()=>normHTMLk(state.poly.K,state.poly.KJ);
 function fzText(){if(FZF)analyze();const fz=FZF&&getAnalysis().groups&&getAnalysis().groups.length,s=fz?factStr(getAnalysis().lead,getAnalysis().groups,true):normHTML();
  $('fz').innerHTML='<button type="button" class="fzo" id="fzo" title="Apri o chiudi il pannello f(z)" aria-label="Apri o chiudi il pannello f(z)">f(z)</button> = <span class="fzf" id="fzf" role="button" tabindex="0" title="'+(fz?'Clic: forma normale (sviluppata)':'Clic: forma fattorizzata')+'">'+(s||'0')+'</span>'}
@@ -700,7 +606,7 @@ function applyView(o,needRebuild){const ev=(id,t)=>$(id).dispatchEvent(new Event
  if(o.plan){state.pl.vcx=o.plan.cx;state.pl.vcy=o.plan.cy;state.pl.vs=o.plan.scale;tw=null;state.sec.rx=null}
  if(o.sectionView){const q=o.sectionView;state.sec.rzoom=q.mode==='roots';state.sec.rx=q.mode==='range'?[q.center,q.halfWidth]:null;$('rz').style.borderColor=state.sec.rzoom?'var(--ac)':''}
  if(o.probe){state.pl.probe=o.probe.slice();state.pl.START=state.pl.probe.slice();path=[]}
- if(o.section){const q=o.section;state.sec.SM=q.mode;state.sec.SD=q.offset;state.sec.STH=q.angleDeg;state.sec.SRE=q.showRe!==false;state.sec.SIM=q.showIm!==false;$('sec-re').checked=state.sec.SRE;$('sec-im').checked=state.sec.SIM;SBAD=false;SMSG='';if(q.points)state.sec.SP=q.points.map(p=>({k:p.root!==null&&p.root<getAnalysis().roots.length?p.root:null,n:getAnalysis().roots.length,x:p.re,y:p.im}));secPre();secSync()}
+ if(o.section){const q=o.section;state.sec.SM=q.mode;state.sec.SD=q.offset;state.sec.STH=q.angleDeg;state.sec.SRE=q.showRe!==false;state.sec.SIM=q.showIm!==false;$('sec-re').checked=state.sec.SRE;$('sec-im').checked=state.sec.SIM;SB.clearMsg();if(q.points)state.sec.SP=q.points.map(p=>({k:p.root!==null&&p.root<getAnalysis().roots.length?p.root:null,n:getAnalysis().roots.length,x:p.re,y:p.im}));SB.pre();SB.sync()}
  syncPl();full()}
 function parseCfg(txt){let o;try{o=JSON.parse(txt)}catch(e){const m=/position (\d+)/.exec(e.message);throw new ParseErr('JSON non valido: '+e.message,m?+m[1]:null)}
  if(!o||typeof o!=='object'||Array.isArray(o))throw new ParseErr('JSON non riconosciuto: atteso un oggetto',0);
@@ -760,7 +666,7 @@ $('shr').onclick=shareTop;
 function loadHash(){const m=/^#v=([A-Za-z0-9_-]+)$/.exec(location.hash);if(!m)return;const msg=$('lkmsg');
  const show=(t,err)=>{msg.textContent=t;msg.className='ed-msg'+(err?' err':'');msg.hidden=false};msg.onclick=()=>{msg.hidden=true};
  try{const r=parseCfg(unb64u(m[1]));if(r.K&&isZeroF(r.K,r.KJ))throw new ParseErr('la funzione è nulla',null);
-  if(r.K){setPoly({K:r.K,KJ:r.KJ},{history:false,source:'legacy:load'});syncHf();fzText();analyze();secReset()}
+  if(r.K){setPoly({K:r.K,KJ:r.KJ},{history:false,source:'legacy:load'});syncHf();fzText();analyze();SB.reset()}
   if(r.view)applyView(r.view,!!r.K);else if(r.K)autoView();
   if(r.note)show('Link caricato'+r.note+'.')}
  catch(e){show('Link non valido: '+(e instanceof ParseErr?e.message:'dati non decodificabili ('+e.message+')')+'. Mostrata la vista predefinita.',true)}}
@@ -799,8 +705,8 @@ function applyDraft(){const D=DR;if(!D)return;if(D.mode==='text'&&D.txtEdit&&!do
  if(fchg){let pg;if(D.truth==='root'){if(!D.cOK){[D.K,D.KJ]=expandPages(D.pages,D.A);D.cOK=true}pg=D.pages}else pg=D.rOK?D.pages:null;
   setPoly({K:D.K,KJ:D.KJ},{history:false,source:'legacy:draft',seed:pg?{groups:clonePages(pg),lead:D.A.slice()}:null});
   /* 2.5: cambia solo K (K = λ·K precedente): la vista resta ferma, niente auto-range né auto-scala */
-  ao=!cv&&scalarMult(pre.K,pre.KJ,state.poly.K,state.poly.KJ);if(ao){RYH=RYL?Object.assign({},RYL):null;AHOLD=true}}
- closeEd();if(fchg){syncHf();fzText();analyze();if(D.repl&&!ao)secReset()}
+  ao=!cv&&scalarMult(pre.K,pre.KJ,state.poly.K,state.poly.KJ);if(ao){SB.yHold();AHOLD=true}}
+ closeEd();if(fchg){syncHf();fzText();analyze();if(D.repl&&!ao)SB.reset()}
  if(cv)applyView(cv,fchg);else if(ao)applyHold();else if(fchg)autoView();else drawSurf();histPush(pre,cv)}
 /* 2.5: ricostruisce mesh e grafici con la nuova f(z) senza toccare finestra, centro, zoom, quota, offset; la scala verticale (mmax) e quella del grafico di sezione restano quelle di prima, così la variazione di pendenza è visibile. Alla prossima ricostruzione per altri motivi (R, dominio, centro…) la scala torna a seguire i dati. */
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
@@ -815,7 +721,7 @@ function histUI(){const bu=$('fz-undo'),br=$('fz-redo'),off=!!DR||pickMode||delM
 function histPush(pre,cv){const post=snapState(),keys=Object.keys(post.view).filter(k=>JSON.stringify(post.view[k])!==JSON.stringify(pre.view[k])&&(k!=='camera'||(cv&&cv.camera)));
  if(sameF(pre,post)&&!keys.length)return;pre.keys=keys;HU=pre;HR=null;histUI()}
 function histRestore(st){const cur=snapState(),fch=!sameF(cur,st),o=normView(Object.fromEntries(st.keys.map(k=>[k,st.view[k]]))),ao=fch&&scalarMult(cur.K,cur.KJ,st.K,st.KJ);
- if(fch){if(ao){RYH=RYL?Object.assign({},RYL):null;AHOLD=true}setPoly({K:st.K,KJ:st.KJ},{history:false,source:'legacy:hist',seed:st.pages?{groups:clonePages(st.pages),lead:st.A?st.A.slice():null}:null});syncHf();fzText();analyze()}
+ if(fch){if(ao){SB.yHold();AHOLD=true}setPoly({K:st.K,KJ:st.KJ},{history:false,source:'legacy:hist',seed:st.pages?{groups:clonePages(st.pages),lead:st.A?st.A.slice():null}:null});syncHf();fzText();analyze()}
  /* 2.5: per le modifiche del solo K la vista non salta e non torna a un'inquadratura precedente */
  if(ao){try{HOLDV=true;build()}finally{HOLDV=false;AHOLD=false}}
  applyView(o,fch&&!ao);cur.keys=st.keys;return cur}
@@ -906,7 +812,7 @@ const schedule=()=>{if(!RD.raf)RD.raf=requestAnimationFrame(dragFrame)};
 /* aggiorna la radice trascinata e, di conseguenza, coefficienti e analisi: i coefficienti si ottengono per espansione del prodotto (nessun solver per le radici) */
 function applyTarget(){const a=getAnalysis().groups[RD.p].a;if(a[0]!==RD.tgt[0]||a[1]!==RD.tgt[1]){moveDirty=true;const ok=$('moveok');if(ok)ok.hidden=false}a[0]=RD.tgt[0];a[1]=RD.tgt[1];const[Kr,Ki]=expandPages(getAnalysis().groups,getAnalysis().lead);/* parità col monolite: il trascinamento muta in-place l'analisi corrente (a=FACT[..].a); S8 passerà a root-tools */
   setPoly({K:Kr,KJ:Ki},{history:false,kind:'root-move',source:'legacy:root-move',seed:{groups:clonePages(getAnalysis().groups),lead:getAnalysis().lead.slice()}});syncHf();analyze();fzText()}
-function dragFrame(ts){RD.raf=0;if(!RD.on)return;const t0=performance.now(),hf=state.s3.half;applyTarget();calc();texts();renderPlan();drawReal();
+function dragFrame(ts){RD.raf=0;if(!RD.on)return;const t0=performance.now(),hf=state.s3.half;applyTarget();calc();texts();renderPlan();SB.draw();
  let did3=false;if(state.s3.half!==hf||t0-RD.t3>=RD.int3){const b0=performance.now();build();drawSurf();const c=performance.now()-b0;RD.int3=Math.min(RDQ.maxInt3,Math.max(RDQ.minInt3,c*4));RD.t3=performance.now();RD.n3++;RD.sum3+=c;did3=true}
  const dt=RD.lastTs?ts-RD.lastTs:0;RD.lastTs=ts;
  if(!did3&&dt>0&&dt<150){RD.frames++;RD.sumDt+=dt;DQ.ema=DQ.ema?DQ.ema*.8+dt*.2:dt;DQ.ms=DQ.ema;
@@ -1012,10 +918,8 @@ $('c').onchange=e=>{state.s3.cont=e.target.checked;renderPlan()};
 $('rc').onchange=e=>{state.s3.showR=e.target.checked;$('p-rc').checked=state.s3.showR;drawSurf()};
 $('p-rc').onchange=e=>{state.s3.showR=e.target.checked;$('rc').checked=state.s3.showR;drawSurf()};
 $('s1').onclick=()=>{if(getAnalysis().crit.values.length){setLv(getAnalysis().crit.values[ci%getAnalysis().crit.values.length]);ci++;full()}};
-$('st').onclick=()=>{if(path.length>1){state.pl.probe=path[1];probeUpdate()}};$('rs').onclick=()=>{state.pl.probe=state.pl.START.slice();probeUpdate()};const vistaIntera=()=>{resetView();renderPlan();drawReal()};$('vi').onclick=vistaIntera;
+$('st').onclick=()=>{if(path.length>1){state.pl.probe=path[1];probeUpdate()}};$('rs').onclick=()=>{state.pl.probe=state.pl.START.slice();probeUpdate()};const vistaIntera=()=>{resetView();renderPlan();SB.draw()};$('vi').onclick=vistaIntera;
 const dive=(x,y,v1,ms)=>{tw={t0:-1,ms,x,y,x0:state.pl.vcx,y0:state.pl.vcy,v0:state.pl.vs,v1}};$('d1').onclick=()=>dive(state.pl.probe[0],state.pl.probe[1],1.5e-3,6000);
-let RV=null,rd=null,rauto=true;
-Object.assign(state.sec,{rzoom:false,rx:null});$('rz').onclick=()=>{state.sec.rzoom=!state.sec.rzoom;state.sec.rx=null;$('rz').style.borderColor=state.sec.rzoom?'var(--ac)':'';drawReal()};
 $('fsr').onclick=()=>toggleFS($('wr'));document.addEventListener('fullscreenchange',()=>setTimeout(size,80));
 
 /* Gestione Fullscreen con forzatura landscape solo per mobile. 2.9: con il 50/50 attivo (SPLIT) l'icona di una qualsiasi delle due viste esce dal 50/50. */
@@ -1065,13 +969,6 @@ $('close-panel').onclick=()=>{ $('surf-panel').classList.remove('open'); drawSur
 
 $('toggle-coeffs').onclick=()=>{ if(pickMode)return; if($('coeffs-panel').classList.contains('open')){$('close-coeffs').click();return} openEd(); $('surf-panel').classList.remove('open'); drawSurf(); };
 $('close-coeffs').onclick=()=>{ const D=DR; if(D&&(D.dirty||D.txtEdit||D.cfgView)&&!closeArm){closeArm=1;edStatus('Modifiche non confermate: premi ✕ di nuovo per scartarle, oppure Conferma.',true);return} closeEd(); drawSurf(); };
-
-const rset=(c,h)=>{state.sec.rx=[c,Math.max(1e-6,Math.min(100,h))];state.sec.rzoom=false;$('rz').style.borderColor='';drawReal()},rpx=e=>{const b=rl.getBoundingClientRect();return Math.max(0,Math.min(1,((e.clientX-b.left)*rl.width/b.width-52*dpr)/(rl.width-62*dpr)))};
-rl.addEventListener('wheel',e=>{e.preventDefault();if(!RV)return;const f=rpx(e),w=RV[1]-RV[0],x0=RV[0]+f*w,w2=Math.max(2e-6,Math.min(200,w*Math.exp(e.deltaY*.0015)));rset(x0-f*w2+w2/2,w2/2)},{passive:false});
-rl.onpointerdown=e=>{if(e.button!==0)return;rl.setPointerCapture(e.pointerId);rd=e.clientX};
-rl.onpointerup=rl.onpointercancel=()=>{rd=null};
-rl.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;RCP={x:e.clientX,y:e.clientY};rcur()});rl.addEventListener('pointerleave',()=>{RCP=null;rcur()});rl.addEventListener('pointercancel',()=>{RCP=null;rcur()});
-rl.onpointermove=e=>{if(rd===null||!RV)return;const b=rl.getBoundingClientRect(),w=RV[1]-RV[0],dx=(e.clientX-rd)*rl.width/b.width/(rl.width-62*dpr)*w;rd=e.clientX;rset((RV[0]+RV[1])/2-dx,w/2)};
 
 const setP=e=>{if(state.pl.mode!=='new')return;state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();probeUpdate()};
 const setPT=e=>{state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();pdot=true;probeUpdate();chip()};
@@ -1135,25 +1032,7 @@ for(const i of['pl-vi','pl-vi2'])$(i).onclick=()=>{vistaIntera();syncPl()};
 /* 2.4: pagine «Generale» / «Newton»; all'apertura si mostra «Newton» se i bacini sono attivi, altrimenti «Generale» */
 function plPage(n){document.querySelectorAll('#pl-seg button').forEach(x=>x.setAttribute('aria-checked',x.dataset.plb===String(n)));document.querySelectorAll('#plan-panel [data-plp]').forEach(d=>d.hidden=d.dataset.plp!==String(n))}
 document.querySelectorAll('#pl-seg button').forEach(b=>b.onclick=()=>plPage(b.dataset.plb));
-const sec$=document.getElementById.bind(document);
-$('sec-B').innerHTML=[0,1].map(i=>`<div style="display:contents"><b style="font-size:12.5px">Punto ${i+1}</b><label><span>Sorgente</span><select id="sp${i}" aria-label="Sorgente del punto ${i+1}"></select></label><label><span>Re</span><input id="sx${i}" type="range" min="-10" max="10" step="0.01"><b><span id="vx${i}"></span></b></label><label><span>Im</span><input id="sy${i}" type="range" min="-10" max="10" step="0.01"><b><span id="vy${i}"></span></b></label></div>`).join('')+'<div class="ed-info" id="sec-tt"></div>';
-function secSync(){const m=Math.max(10,Math.ceil(Math.abs(state.sec.SD))),e=$('sec-d');e.min=-m;e.max=m;e.value=state.sec.SD;$('sec-dv').textContent=state.sec.SD.toFixed(2);$('sec-th').value=state.sec.STH;$('sec-thv').textContent=+state.sec.STH.toFixed(2)+'°';
- $('sec-mode').value=state.sec.SM;$('sec-A').hidden=state.sec.SM!=='A';$('sec-B').hidden=state.sec.SM!=='B';$('sec-A').style.display=state.sec.SM==='A'?'contents':'none';$('sec-B').style.display=state.sec.SM==='B'?'contents':'none';
- state.sec.SP.forEach((p,i)=>{const sl=$('sp'+i);if(sl.options.length!==getAnalysis().roots.length+1){sl.innerHTML='';sl.add(new Option('Punto libero','f'));getAnalysis().roots.forEach((r,k)=>sl.add(new Option('',k)))}
-  getAnalysis().roots.forEach((r,k)=>sl.options[k+1].textContent=`Radice ${k}: ${fmt(r)}`);sl.value=p.k===null?'f':p.k;
-  for(const[c,v]of[['x',p.x],['y',p.y]]){const e=$('s'+c+i),mm=Math.max(10,Math.ceil(Math.abs(v)));e.min=-mm;e.max=mm;e.value=v;e.disabled=p.k!==null;$('v'+c+i).textContent=v.toFixed(3)}});
- const D=secDer(),c=Math.cos(state.sec.STH*Math.PI/180),s=Math.sin(state.sec.STH*Math.PI/180);$('sec-tt').textContent=state.sec.SM==='B'&&D?`t₁ = ${tf(c*state.sec.SP[0].x+s*state.sec.SP[0].y)}, t₂ = ${tf(c*state.sec.SP[1].x+s*state.sec.SP[1].y)}; d = ${tf(state.sec.SD)}, θ = ${tf(state.sec.STH)}°`:'';
- $('sec-msg').textContent=SBAD?'Servono due punti distinti. Mostrata e conservata l’ultima sezione valida.':SMSG;$('sec-msg').className='ed-msg'+(SBAD?' err':'')}
-/* 1.7: ritorno all'asse reale (d=0, θ=0°) alla sostituzione completa di f(z): modalità «Offset e angolo», punti liberi sull'asse reale, nessun legame con radici della funzione precedente. Non tocca Re/Im visibili. */
-function secReset(){state.sec.SM='A';state.sec.SD=0;state.sec.STH=0;SBAD=false;SMSG='';state.sec.SP=[{k:null,n:0,x:-1,y:0},{k:null,n:0,x:1,y:0}];secSync()}
-let secRaf=0;const secUp=()=>{if(secRaf)return;secRaf=requestAnimationFrame(()=>{secRaf=0;drawPlan();drawSurf();drawReal()})};
-$('sec-d').oninput=e=>{SMSG='';state.sec.SD=+e.target.value;secSync();secUp()};$('sec-th').oninput=e=>{state.sec.STH=+e.target.value;secSync();secUp()};$('sec-rs').onclick=()=>{SMSG='';state.sec.SD=0;state.sec.STH=0;secSync();secUp()};$('sec-re').onchange=e=>{state.sec.SRE=e.target.checked;drawReal()};$('sec-im').onchange=e=>{state.sec.SIM=e.target.checked;drawReal()};
-$('sec-mode').onchange=e=>{const m=e.target.value;if(m===state.sec.SM)return;SMSG='';
- if(m==='B'){secRes();const D=secDer();if(!D||Math.abs(D.d-state.sec.SD)>1e-9*(1+Math.abs(state.sec.SD))||Math.abs(((D.th-state.sec.STH+540)%360)-180)>1e-7){const a=secP(-state.s3.R/2),b=secP(state.s3.R/2);state.sec.SP=[{k:null,n:0,x:a[0],y:a[1]},{k:null,n:0,x:b[0],y:b[1]}]}}else SBAD=false;
- state.sec.SM=m;secPre();secSync();secUp()};
-state.sec.SP.forEach((p,i)=>{const q=()=>state.sec.SP[i];$('sp'+i).onchange=e=>{SMSG='';const v=e.target.value;if(v==='f')q().k=null;else{q().k=+v;q().n=getAnalysis().roots.length}secPre();secSync();secUp()};
- for(const c of['x','y'])$('s'+c+i).oninput=e=>{SMSG='';q()[c]=+e.target.value;secPre();secSync();secUp()}});
-$('toggle-sec').onclick=()=>$('sec-panel').classList.toggle('open');$('close-sec').onclick=()=>$('sec-panel').classList.remove('open');
+mountView('section',$('wr'),{state,host:{css:v=>css(v),tf:v=>tf(v),ticks:(a,b)=>ticks(a,b),fmt:c=>fmt(c),curItems:(x,y,f,tz)=>curItems(x,y,f,tz),curHTML:a=>curHTML(a),eolFix:e=>eolFix(e),drawPlan:()=>drawPlan(),drawSurf:()=>drawSurf()}});
 $('toggle-plan').onclick=()=>{const p=$('plan-panel');if(p.classList.contains('open'))p.classList.remove('open');else{plPage($('bn').checked?2:1);p.classList.add('open');syncPl()}};$('close-plan').onclick=()=>$('plan-panel').classList.remove('open');
 $('it').oninput=e=>{state.pl.IT=+e.target.value;$('itv').textContent=state.pl.IT;renderPlan()};
 /* didascalie: dipendono dalla modalità Bacini di Newton */
@@ -1174,14 +1053,14 @@ sc.addEventListener('wheel',e=>{e.preventDefault();state.s3.zoom=Math.max(.5,Mat
  if(panDirty){panDirty=false;build();surfDirty=true}
  const spin=state.s3.auto&&!drag;if(spin)state.s3.yaw+=.008;if(state.s3.anim){setLv(.1+(Math.max(.2,state.s3.lg?Math.expm1(.6*Math.log1p(mmax)):.6*mmax)-.1)*(.5+.5*Math.cos(ts/1300)));fullLv()}else if(spin||surfDirty)drawSurf();if(plp.classList.contains('open'))syncPl();requestAnimationFrame(loop)})(0);
 new ResizeObserver(()=>{if(DQ.on)return;size()}).observe($('mn'));
-const themeRefresh=()=>{for(const k in CC)delete CC[k];drawSurf();drawReal()};new MutationObserver(themeRefresh).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
+const themeRefresh=()=>{for(const k in CC)delete CC[k];drawSurf();SB.draw()};new MutationObserver(themeRefresh).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeRefresh);
 $('curpg').innerHTML=CUR_GH;$('rcg').innerHTML=CUR_GH;$('rcg2').innerHTML=CUR_GH;
 /* pulsante alto/basso del pannello dati a schermo intero (1.7): due posizioni, entro l'area del modulo */
 function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il pannello dei dati in basso',b=$('rfs-pos');$('rfs').classList.toggle('dn',fsDown);b.title=t;b.setAttribute('aria-label',t);b.firstElementChild.style.transform=fsDown?'rotate(180deg)':''}
-$('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();fsLay()};fsPos();
+$('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
-{const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){hv=null;RCP=null}chip();rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
+{const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){hv=null;SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
 initGL();initSG();if(!g3)setGL3(false,sgErr);fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */

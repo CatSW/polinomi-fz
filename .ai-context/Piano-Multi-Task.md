@@ -253,7 +253,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 .ai-context/docs/parity-checklist.md
 
 ## M3 - Viste
-<next_task>
+
 ### T3.1 - S4 section (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `views/section/` (stato, disegno, servizio di lettura per 3D e piano). Golden + e2e sezione verdi.
@@ -287,7 +287,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-</next_task>
+<next_task>
 ### T3.2 - S5 plane (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `views/plane/` con `addOverlay()` al posto del monkey-patch di `drawPlan`. Golden + e2e piano verdi.
@@ -318,7 +318,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ### T3.3 - S6a surface3d: mesh, camera, pipeline GL (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `views/surface3d/surface3d.js` (mesh CPU, camera, WebGL2, luci, pick, offset) e `shaders.js` (già puro). Golden + e2e 3D verdi.
