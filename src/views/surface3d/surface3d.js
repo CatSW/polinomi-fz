@@ -2,13 +2,13 @@
  * views/surface3d/surface3d.js — vista «surface3d»: mesh di |f(z)|, camera, pipeline WebGL2, luci, pick sulla superficie, offset verticale.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: costruisce la mesh (build/heights/contour), la proietta (setCam/proj) e la disegna in WebGL2 tra lo sfondo 2D e il primo piano 2D (host.drawSurf2D).
- *   Transitorio (finché fallback2d e pannello non sono estratti, T3.4): legacyBridge e host (drawSurf2D, colorAt, setLv, size, setGL3, probeUpdate, dqOn, holdv);
- *   drawSurf2D, refCirc, gesti 3D e pannello restano nel legacy; draw() è vuoto perché il legacy disegna ancora con drawSurf().
+ *   Transitorio: legacyBridge e host (drawSurf2D, colorAt, setLv, size, setGL3, probeUpdate, dqOn, holdv); il ripiego Canvas 2D (fallback2d.js) e il pannello coi gesti (panel.js) sono nella stessa cartella;
+ *   drawSurf2D (fasi bg/fg) e refCirc restano nel legacy; draw() è vuoto perché il legacy disegna ancora con drawSurf().
  * @reads: poly.K, poly.KJ, analisi (radici, punti critici), s3.R/cx3/cy3/yaw/pitch/zoom/yoff/hs/lg/lv/polar/half/cont/pph/gfx/showR, pl.mode  @writes: s3.yoff, pl.probe, pl.START (solo via legacyBridge)
  * @emits: nessuno  @listens: nessuno (contesto WebGL del canvas surfGL: perso/ripristinato)
  * @provides: surface3d {pick, rebuild}  @uses: nessuno
  * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK), shaders (VSM, FSM, VSL, FSL, VSW, FSW)
- * Id DOM posseduti: surf, surfGL (canvas); lv, p-lv, p-off, p-offv sono del pannello (T3.4) e qui solo letti/scritti
+ * Id DOM posseduti: surf, surfGL (canvas); lv, p-lv, p-off, p-offv sono del pannello (panel.js) e qui solo letti/scritti
  * Export: legacyBridge (transitorio)
  * Test: tests/e2e/surface3d_e2e.py
  */

@@ -351,7 +351,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
 
-<next_task>
+
 ### T3.4 - S6b surface3d: pannello e fallback 2D (R2)
 - **Rischio**: R2
 - **Obiettivo**: Aggiungere `panel.js` + `panel.html/css` e `fallback2d.js` caricato con `import()` solo se manca WebGL2. Golden verdi; fallback verificato forzando assenza WebGL2.
@@ -381,9 +381,9 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-</next_task>
-## M4 - Funzioni
 
+## M4 - Funzioni
+<next_task>
 ### T4.1 - S7 editor e storico (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `editor/` (bozza, pagine radici, modalità Normale/Radici/Testo, intestazione f(z)). Storico già in state. Golden verdi; Undo/Redo e Ctrl+Z/Y verificati.
@@ -413,7 +413,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ### T4.2 - S8 root-tools (R2)
 - **Rischio**: R2
 - **Obiettivo**: Estrarre `tools/root-tools.js` (radice dal piano, sposta, cancella; mutua esclusione). Golden verdi; tre strumenti e mutua esclusione verificati.
@@ -546,6 +546,10 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/module-map.md
 
 ---
+
+### T5.2 Fix bug scoperti
+
+Fix: handler di qualità registrati dopo loadHash(). Gli handler di p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm (oggi initQuality() in src/views/surface3d/panel.js) vengono registrati dopo loadHash() in legacy.js. applyView li pilota con eventi sintetici (ck/sl), quindi con graphics nell’hash all’avvio nessun handler li riceve: i controlli mostrano i valori dell’hash ma state.s3.gfx resta di default. Fix: registrarli prima di loadHash() (fondere initQuality in initPanel, o far sì che main.js chiami l’init prima). Test: e2e che carica con graphics nell’hash e verifica state.s3.gfx e che il 3D cambi.
 
 ### M42 - END OF PLAN
 

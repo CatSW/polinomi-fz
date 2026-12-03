@@ -2,6 +2,7 @@ import {F as evalF,cmul,effDeg,coList,rtsC,expandPages,scalarMult,flatten,groupR
 import {ParseErr,parsePoly,polyText,normHTML as normHTMLk,factStr} from './text/poly-text.js';
 import {ok,hsl,PH,MK,OI} from './shared/palette.js';
 import {legacyBridge as S3} from './views/surface3d/surface3d.js';
+import {initPanel} from './views/surface3d/panel.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
 import {use,mountView} from './core/kernel.js';
 import {legacyBridge as SB} from './views/section/section.js';
@@ -17,16 +18,16 @@ Object.assign(state.s3,{R:1.8,hs:1,cont:true,lg:true,auto:false,anim:false,upm:'
 Object.assign(state.s3.gfx,{SMO:false,LU:false,LD:false,SXU:false,SXD:false,IU:LS0,ID:LS0,IBU:LS0,IBD:LS0,LMK:false,MAT:0});
 Object.assign(state.pl,{START:[.55,.85],mode:'dom',IT:20,pbs:'att'});
 const CLIM=1e6;
-let panDirty=false,pan3=null,rcSeen=false,pdot=false,path=[],dpr=1,tw=null,drag=null;
+let pdot=false,path=[],dpr=1,tw=null,PN=null,FB=null,fbP=null;
 Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
 Object.assign(state.pl,{probe:[.55,.85],vcx:0,vcy:0,vs:1.8});
 let ci=0;
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
 mountView('plane',$('wp'),{state,host:{css:v=>css(v),tf:v=>tf(v),ticks:(a,b)=>ticks(a,b),itEff:()=>ITeff(),bcols:()=>bcols(),path:()=>path,pdot:()=>pdot,pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u)}});
 mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>setLv(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
-/* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. Restano nel legacy drawSurf2D/refCirc (fallback2d, T3.4), gesti 3D e pannello. */
-const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m),contour=()=>S3.contour();
-function build(){S3.build()}function heights(){S3.heights()}function drawSurf(){S3.drawSurf()}function pick(e){S3.pickProbe(e)}function scr2n(x,y){return S3.scr2n(x,y)}function setOff(v){S3.setOff(v)}function calibOff(){return S3.calibOff()}
+/* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). Restano nel legacy drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D) e refCirc. */
+const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m);
+function build(){S3.build()}function heights(){S3.heights()}function drawSurf(){S3.drawSurf()}function setOff(v){S3.setOff(v)}function calibOff(){return S3.calibOff()}
 const CC={},css=v=>CC[v]||(CC[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#777');
 const tr=a=>{a=a.slice();while(a.length>1&&Math.abs(a[0])<1e-12)a.shift();return a};
 const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
@@ -50,12 +51,7 @@ const pxu=r=>Math.min(r.width,r.height)/(2*state.pl.vs),p2z=(cx,cy)=>{const r=pc
 let hv=null;const hz=e=>p2z(e.clientX,e.clientY);const hasMouse=()=>!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
 function chip(){const z=state.s3.R/state.pl.vs;$('gpuv').textContent=(PB.hasGL()?'GPU WebGL2':PB.glErr())+` · zoom ×${z.toFixed(z<100?1:0)} · ${itLabel()}`;
  let s='Cursore: ?';const q=hv||(pdot&&!hasMouse()?state.pl.probe:null);$('curp').classList.toggle('on',!!q&&!hv);if(q){const a=curItems(q[0],q[1],F(q[0],q[1]),0);if(a)s=curHTML(a)}$('chipv').innerHTML=s;eolFix($('chipv'))}
-function clipPoly(V,c,below){const o=[],zc=hm(c);for(let k=0;k<V.length;k++){const P=V[k],Q=V[(k+1)%V.length],iP=below?P[3]<=c:P[3]>=c,iQ=below?Q[3]<=c:Q[3]>=c;if(iP)o.push(P);if(iP!==iQ){const t=(c-P[3])/(Q[3]-P[3]);o.push([P[0]+t*(Q[0]-P[0]),P[1]+t*(Q[1]-P[1]),zc,c])}}return o}
-function toPoly(P,q,xOff){const pts=[];let d=0;for(const p of P){const s=proj(p[0],p[1],p[2],xOff);pts.push(s[0],s[1]);d+=s[2]}return{pts,d:d/P.length*4,q}}
-function fillQ(q,f,s){const P=q.P,{PX,PY}=S3.geo();sg.beginPath();sg.moveTo(PX[P[0]],PY[P[0]]);for(let k=1;k<P.length;k++)sg.lineTo(PX[P[k]],PY[P[k]]);sg.closePath();sg.fillStyle=f;sg.fill();if(s){sg.strokeStyle=f;sg.lineWidth=.6*dpr;sg.stroke()}}
-function fillPoly(p,f,s){sg.beginPath();sg.moveTo(p[0],p[1]);for(let k=2;k<p.length;k+=2)sg.lineTo(p[k],p[k+1]);sg.closePath();sg.fillStyle=f;sg.fill();if(s){sg.strokeStyle=f;sg.lineWidth=.6*dpr;sg.stroke()}}
-function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH,cyw,syw,cpt,spt,SS}=S3.cam(),{XN,YN,HT,MV,QD,BD,PX,PY,PD,mmax}=S3.geo();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=dpr,zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
- if(!ph)for(let k=0;k<XN.length;k++){const X=XN[k],Y=YN[k],x1=X*cyw-Y*syw,y1=X*syw+Y*cyw,z=HT[k]-.5,v=z*cpt+y1*spt,d=y1*cpt-z*spt,p=9/(9+d);PX[k]=CW/2+xOff+(x1*p+.1)*SS;PY[k]=CH*.54-state.s3.yoff*CH-v*p*SS;PD[k]=d}
+function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH}=S3.cam(),{HT,BD,mmax}=S3.geo();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=dpr,zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
  const ln=(P,Q,col,w,dash)=>{const a=proj(...P,xOff),b=proj(...Q,xOff);sg.beginPath();sg.setLineDash(dash||[]);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1]);sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
  const tx=(P,s,col,al)=>{const a=proj(...P,xOff);sg.fillStyle=col;sg.textAlign=al||'center';sg.fillText(s,a[0],a[1])};
  if(ph!=='fg'){sg.beginPath();BD.forEach((p,k)=>{const s=proj(p[0],p[1],0,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.closePath();sg.strokeStyle=mut;sg.lineWidth=u;sg.stroke();
@@ -67,13 +63,7 @@ function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,C
   const lo=ng.length?ng[ng.length-1][1]:0;ln([XA,0,lo],[XA,0,top],mut,1);for(const[v,h]of[...ng,...tk]){ln([XA,0,h],[XA-.04,0,h],mut,1);hl([XA-.07,0,h],tf(v),v===0?ink:mut,'right')}hl([XA,0,top+.09],'|f(z)|',ink,'center')}
  }
  if(ph==='bg'){sg=sf;return}
- if(ph!=='fg'){const lo=[],hi=[],Pq=q=>{const o=[];for(const k of q.P)o.push(PX[k],PY[k]);return o},Dq=q=>PD[q.a]+PD[q.b]+PD[q.c]+PD[q.d];
- for(const q of QD){if(q.mx<=state.s3.lv)lo.push({pts:null,d:Dq(q),q});else if(q.mn>=state.s3.lv){if(state.s3.upm!=='no')hi.push({pts:null,d:Dq(q),q})}
-  else{const V=q.P.map(k=>[XN[k],YN[k],HT[k],MV[k]]),A=clipPoly(V,state.s3.lv,true);if(A.length>2)lo.push(toPoly(A,q,xOff));if(state.s3.upm!=='no'){const B=clipPoly(V,state.s3.lv,false);if(B.length>2)hi.push(toPoly(B,q,xOff))}}}
- lo.sort((x,y)=>y.d-x.d);hi.sort((x,y)=>y.d-x.d);for(const p of lo)p.pts?fillPoly(p.pts,p.q.col,true):fillQ(p.q,p.q.col,true);
- const pl=toPoly(BD.map(p=>[p[0],p[1],zc]),null,xOff).pts;fillPoly(pl,'rgba(128,128,128,.26)');sg.strokeStyle='rgba(110,108,104,.9)';sg.lineWidth=u;sg.stroke();
- const cs=contour();for(const[wd,col]of[[4.5,'#fff'],[2.4,'#111']]){sg.beginPath();for(let k=0;k<cs.length;k+=2){const a=proj(cs[k][0],cs[k][1],zc,xOff),b=proj(cs[k+1][0],cs[k+1][1],zc,xOff);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1])}sg.lineWidth=wd*u;sg.strokeStyle=col;sg.stroke()}
- for(const p of hi){const f=state.s3.upm==='gh'?p.q.gh:p.q.col,st=state.s3.upm!=='gh';p.pts?fillPoly(p.pts,f,st):fillQ(p.q,f,st)}}
+ if(!ph&&FB)FB.fillMesh(sg,u,xOff,S3);
  if(state.s3.showR&&tm>0)for(let[sgn,col,dash,wd]of[[0,CBLUE,[],2.6],[1,CRED,[6*u,5*u],2.4]]){sg.beginPath();sg.setLineDash(dash);for(let k=0;k<XS.length;k++){const x=XS[k],f=[x.re,x.im],pp=[x.x,x.y],v=f[0],h=sgn?(v<0?-1:1)*hm(Math.abs(v)):hm(Math.hypot(f[0],f[1])),s=proj((pp[0]-state.s3.cx3)/state.s3.R,(pp[1]-state.s3.cy3)/state.s3.R,h,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])}sg.strokeStyle=col;sg.lineWidth=wd*u;sg.stroke();sg.setLineDash([])}
  {const XA=-1.18,a=proj(XA+.015,0,zc,xOff),t=proj(XA+.10,0,zc,xOff),sd=t[0]>=a[0]?1:-1,lb=state.s3.lv.toFixed(2),dx=a[0]-t[0],dy=a[1]-t[1],Ln=Math.hypot(dx,dy)||1,ux=dx/Ln,uy=dy/Ln,hd=6*u;
   sg.beginPath();sg.moveTo(t[0],t[1]);sg.lineTo(a[0],a[1]);sg.strokeStyle=ink;sg.lineWidth=1.5*u;sg.stroke();
@@ -99,7 +89,9 @@ function refCirc(u,ink,xOff=0){const s=[1,2,5].flatMap(c=>[-2,-1,0,1].map(e=>c*1
   for(const[w,c,d]of[[3.2,'rgba(255,255,255,.5)',[]],[1.3,'rgba(15,15,15,.8)',[5*u,4*u]]]){sg.setLineDash(d);sg.lineWidth=w*u;sg.strokeStyle=c;sg.stroke()}sg.setLineDash([]);
   if(bk<0)continue;const tb=t1*bk/96,a=proj(ox+r*Math.cos(tb),oy+r*Math.sin(tb),0,xOff);sg.fillStyle=ink;sg.beginPath();sg.arc(a[0],a[1],2.5*u,0,TAU);sg.fill();sg.textAlign='left';sg.lineWidth=3.5*u;sg.strokeStyle=css('--card');sg.strokeText(lf(v),a[0]+6*u,a[1]-8*u);sg.fillText(lf(v),a[0]+6*u,a[1]-8*u)}}
 /* Vista 3D accelerata (WebGL2): vedi views/surface3d/surface3d.js. */
-const setGL3=(on,why)=>{$('w3').classList.toggle('nogl3d',!on);$('cap3g').textContent=on?'':` Vista 3D su Canvas 2D (${why}): funziona, ma è più lenta; superficie liscia, luci, materiale lucido e marcatori di fase non sono disponibili.`;for(const id of['p-sm','p-mt','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'])$(id).disabled=!on;if(on&&typeof syncWireUI==='function')syncWireUI()};
+const setGL3=(on,why)=>{$('w3').classList.toggle('nogl3d',!on);$('cap3g').textContent=on?'':` Vista 3D su Canvas 2D (${why}): funziona, ma è più lenta; superficie liscia, luci, materiale lucido e marcatori di fase non sono disponibili.`;for(const id of['p-sm','p-mt','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'])$(id).disabled=!on;if(on&&PN)PN.syncWire();if(!on)loadFB()};
+/* import() del ripiego Canvas 2D solo se manca WebGL2 (o il contesto è perso); a caricamento finito ridisegna */
+function loadFB(){if(FB||fbP)return;fbP=import('./views/surface3d/fallback2d.js').then(m=>{FB=m;fbP=null;drawSurf()}).catch(e=>{fbP=null;console.error('fallback 2D non caricato',e)})}
 
 const ticks=(a,b)=>{const r=(b-a)/5,m=Math.pow(10,Math.floor(Math.log10(r))),s=(r/m<2?1:r/m<5?2:5)*m,o=[];for(let v=Math.ceil(a/s)*s;v<=b+s*1e-9;v+=s)o.push(Math.abs(v)<s*1e-9?0:v);return o};
 const tf=v=>String(+v.toPrecision(3)).replace('-','−');
@@ -441,9 +433,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pickMode){pkCancel(
  if(!DR||!$('coeffs-panel').classList.contains('open')||DR.mode!=='root'||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
  const t=e.target,tg=t&&t.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA'||(t&&t.isContentEditable))return;e.preventDefault();go(e.key==='ArrowRight'?1:-1)});
 
-/* ---- Offset verticale del grafico 3D: slider manuale; il valore iniziale centra verticalmente ciò che è disegnato (calcolato una volta, senza seguire la rotazione) ---- */
-$('p-off').oninput=e=>{state.s3.yoff=+e.target.value;$('p-offv').textContent=state.s3.yoff.toFixed(2);drawSurf()};
-$('p-off').ondblclick=()=>setOff(calibOff());
 
 /* ---- «Attiva la spunta» nel box Punto scelto: attiva i bacini di Newton ---- */
 const nwOn=()=>{const b=$('bn');if(b.checked)return;b.checked=true;b.dispatchEvent(new Event('change',{bubbles:true}));syncPl()};
@@ -548,29 +537,20 @@ function rScale(m){RSC=m;$('r').max=m;$('p-r').max=m;$('pl-r').max=m}
 function rSync(src){$('r').value=state.s3.R;$('p-r').value=state.s3.R;$('pl-r').value=state.s3.R;for(const n of[$('p-rn'),$('pl-rn')])if(src!=='n'||document.activeElement!==n)n.value=rFmt(state.s3.R);$('rv').textContent=rFmt(state.s3.R)}
 function setRv(v,src){v=Math.round(Math.max(.1,Math.min(100,v))*100)/100;if(v>10&&RSC<100)rScale(100);state.s3.R=v;rSync(src);resetView();rebuild()}
 const rTog=()=>{if(RSC===10)rScale(100);else if(state.s3.R<=10)rScale(10);rSync()};
-for(const id of['p-rl','pl-rl']){$(id).onclick=e=>{e.preventDefault();rTog()};$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();rTog()}}}
-{const cl=v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100;for(const rn of[$('p-rn'),$('pl-rn')]){
+for(const id of['pl-rl']){$(id).onclick=e=>{e.preventDefault();rTog()};$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();rTog()}}}
+{const cl=v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100;for(const rn of[$('pl-rn')]){
  rn.oninput=()=>{const v=parseFloat(rn.value);if(!isFinite(v)||v<.1||v>100)return;if(cl(v)!==state.s3.R)setRv(v,'n')};
  rn.onchange=()=>{const v=parseFloat(rn.value);if(!isFinite(v)){rSync();return}if(cl(v)!==state.s3.R)setRv(v);else rSync()};
  rn.addEventListener('wheel',e=>{if(document.activeElement!==rn)return;e.preventDefault();setRv(state.s3.R+(e.deltaY<0?.05:-.05))},{passive:false})}}
-$('p-r').oninput=e=>setRv(+e.target.value,'s');
 $('pl-r').oninput=e=>setRv(+e.target.value,'s');
 $('r').oninput=e=>setRv(+e.target.value,'s');
-$('p-lv').oninput=e=>{setLv(+e.target.value);fullLv()};
 $('lv').oninput=e=>{setLv(+e.target.value);fullLv()};
-$('p-h').oninput=e=>{state.s3.hs=+e.target.value;$('h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};
-$('h').oninput=e=>{state.s3.hs=+e.target.value;$('p-h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};$('h').onchange=()=>{build();drawSurf()};$('p-h').onchange=()=>{build();drawSurf()};
-$('p-dm').onchange=e=>{state.s3.polar=e.target.value==='1';$('dm').value=e.target.value;build();full()};
+$('h').oninput=e=>{state.s3.hs=+e.target.value;$('p-h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};$('h').onchange=()=>{build();drawSurf()};
 $('dm').onchange=e=>{state.s3.polar=e.target.value==='1';$('p-dm').value=e.target.value;build();full()};
-$('p-hf').onchange=e=>{state.s3.half=e.target.checked;$('hf').checked=state.s3.half;if(state.s3.half)state.s3.cy3=0;cenSync();build();full()};
 $('hf').onchange=e=>{state.s3.half=e.target.checked;$('p-hf').checked=state.s3.half;if(state.s3.half)state.s3.cy3=0;cenSync();build();full()};
-$('p-up').onchange=e=>{state.s3.upm=e.target.value;$('up').value=state.s3.upm;drawSurf()};
 $('up').onchange=e=>{state.s3.upm=e.target.value;$('p-up').value=state.s3.upm;drawSurf()};
-$('p-l').onchange=e=>{state.s3.lg=e.target.checked;$('l').checked=state.s3.lg;build();drawSurf()};
 $('l').onchange=e=>{state.s3.lg=e.target.checked;$('p-l').checked=state.s3.lg;build();drawSurf()};
-$('p-a').onchange=e=>{state.s3.auto=e.target.checked;$('a').checked=state.s3.auto};
 $('a').onchange=e=>{state.s3.auto=e.target.checked;$('p-a').checked=state.s3.auto};
-$('p-an').onchange=e=>{state.s3.anim=e.target.checked;$('an').checked=state.s3.anim};
 $('an').onchange=e=>{state.s3.anim=e.target.checked;$('p-an').checked=state.s3.anim};
 
 $('fit').onclick=()=>{let m=0;for(const r of getAnalysis().roots)m=Math.max(m,Math.hypot(r[0]-state.s3.cx3,r[1]-state.s3.cy3));for(const p of getAnalysis().crit.realExtrema)m=Math.max(m,Math.hypot(p.x-state.s3.cx3,state.s3.cy3));setRv(Math.max(.5,Math.min(6,m>0?Math.ceil(m*13)/10:1.6)),'f')};
@@ -578,7 +558,6 @@ $('bn').onchange=e=>{state.pl.mode=e.target.checked?'new':'dom';const nw=state.p
 $('pp').onchange=e=>{state.s3.pph=e.target.value;build();full()};$('pb').onchange=e=>{state.pl.pbs=e.target.value;build();full()};
 $('c').onchange=e=>{state.s3.cont=e.target.checked;renderPlan()};
 $('rc').onchange=e=>{state.s3.showR=e.target.checked;$('p-rc').checked=state.s3.showR;drawSurf()};
-$('p-rc').onchange=e=>{state.s3.showR=e.target.checked;$('rc').checked=state.s3.showR;drawSurf()};
 $('s1').onclick=()=>{if(getAnalysis().crit.values.length){setLv(getAnalysis().crit.values[ci%getAnalysis().crit.values.length]);ci++;full()}};
 $('st').onclick=()=>{if(path.length>1){state.pl.probe=path[1];probeUpdate()}};$('rs').onclick=()=>{state.pl.probe=state.pl.START.slice();probeUpdate()};const vistaIntera=()=>{resetView();renderPlan();SB.draw()};$('vi').onclick=vistaIntera;
 const dive=(x,y,v1,ms)=>{tw={t0:-1,ms,x,y,x0:state.pl.vcx,y0:state.pl.vcy,v0:state.pl.vs,v1}};$('d1').onclick=()=>dive(state.pl.probe[0],state.pl.probe[1],1.5e-3,6000);
@@ -626,15 +605,13 @@ window.addEventListener('orientationchange',()=>setTimeout(size,60));
 $('gl').onchange=e=>{const v=e.target.value;$('mn').classList.toggle('r3',v==='3');$('gr').style.gridTemplateColumns=v==='1'?'repeat(3,minmax(0,1fr))':v==='2'?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)';size()};
 
 /* Gestione apertura/chiusura pannelli flottanti 3D */
-$('toggle-panel').onclick=()=>{ const p=$('surf-panel'); if(p.classList.contains('open')){p.classList.remove('open')}else{p.classList.add('open'); $('coeffs-panel').classList.remove('open')} drawSurf(); };
-$('close-panel').onclick=()=>{ $('surf-panel').classList.remove('open'); drawSurf(); };
 
 $('toggle-coeffs').onclick=()=>{ if(pickMode)return; if($('coeffs-panel').classList.contains('open')){$('close-coeffs').click();return} openEd(); $('surf-panel').classList.remove('open'); drawSurf(); };
 $('close-coeffs').onclick=()=>{ const D=DR; if(D&&(D.dirty||D.txtEdit||D.cfgView)&&!closeArm){closeArm=1;edStatus('Modifiche non confermate: premi ✕ di nuovo per scartarle, oppure Conferma.',true);return} closeEd(); drawSurf(); };
 
 const setP=e=>{if(state.pl.mode!=='new')return;state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();probeUpdate()};
 const setPT=e=>{state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();pdot=true;probeUpdate();chip()};
-let pan=null,probing=false,lastTouch=0;pc.oncontextmenu=e=>e.preventDefault();sc.oncontextmenu=e=>{e.preventDefault();if(Date.now()-lastTouch<1500)return;if(rcSeen){rcSeen=false;return}pick(e)};
+let pan=null,probing=false,lastTouch=0;pc.oncontextmenu=e=>e.preventDefault();
 const LPMS=450,LPPX=10;
 const zoomAt=(cx,cy,f)=>{const[px,py]=p2z(cx,cy),nv=Math.min(Math.max(8,state.s3.R/.225),Math.max(2e-4,state.pl.vs*f));state.pl.vcx=px-(px-state.pl.vcx)*nv/state.pl.vs;state.pl.vcy=py-(py-state.pl.vcy)*nv/state.pl.vs;state.pl.vs=nv;tw=null};
 const panBy=(dx,dy)=>{const k=pxu(pc.getBoundingClientRect());state.pl.vcx-=dx/k;state.pl.vcy+=dy/k;tw=null};
@@ -654,32 +631,8 @@ pc.onpointerdown=e=>{try{pc.setPointerCapture(e.pointerId)}catch(_){}if(e.pointe
 pc.onpointerleave=()=>{hv=null;chip()};pc.onpointermove=e=>{if(e.pointerType==='touch'){tpMove(e);return}if(DEL.mouseMove(e)||PKS.mouseMove(e)||RD.mouseMove(e))return;hv=pan?null:hz(e);chip();if(probing)setPT(e);else if(pan){panBy(e.clientX-pan[0],e.clientY-pan[1]);pan=[e.clientX,e.clientY];renderPlan()}};
 pc.onpointerup=pc.onpointercancel=e=>{if(e.pointerType==='touch'){tpUp(e);return}if(PKS.mouseUp(e)||RD.mouseUp(e))return;probing=false;pan=null};
 pc.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*.0015));renderPlan()},{passive:false});
-/* tocco sul 3D: un dito ruota, due dita fanno pizzico (zoom), pressione lunga = punto giallo (solo con Bacini di Newton) */
-const T3=new Map();let t3LP=null,t3D=1;
-const d3=()=>{const[a,b]=[...T3.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1};
-const PANPX=4;
-/* pan 3D (2.0): raggio schermo -> piano z=0 della scena, in coordinate normalizzate della finestra; il punto afferrato resta sotto il cursore (il centro cx3,cy3 della finestra si sposta di conseguenza e la mesh viene ricampionata) */
-function pan3Move(cx,cy){const n=scr2n(cx,cy);if(!n)return;if(!pan3.n){pan3.n=n;return}const dx=(pan3.n[0]-n[0])*state.s3.R,dy=state.s3.half?0:(pan3.n[1]-n[1])*state.s3.R;state.s3.cx3=Math.max(-CLIM,Math.min(CLIM,state.s3.cx3+dx));state.s3.cy3=Math.max(-CLIM,Math.min(CLIM,state.s3.cy3+dy));pan3.n=n;panDirty=true;cenSync()}
-sc.onpointerdown=e=>{
- rcSeen=false;
- if(e.pointerType==='touch'){lastTouch=Date.now();try{sc.setPointerCapture(e.pointerId)}catch(_){}
-  T3.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false});clearTimeout(t3LP);
-  if(T3.size===1){drag=[e.clientX,e.clientY];sc.style.cursor='grabbing';
-   t3LP=setTimeout(()=>{const p=T3.size===1&&[...T3.values()][0];if(p&&!p.moved){drag=null;if(navigator.vibrate)navigator.vibrate(12);if(state.pl.mode==='new')pick({clientX:p.x,clientY:p.y});pan3={id:[...T3.keys()][0],btn:0,n:scr2n(p.x,p.y),x0:p.x,y0:p.y,moved:false}}},LPMS)}
-  else if(T3.size===2){drag=null;pan3=null;t3D=d3()}
-  return}
- if(e.button===2||(e.button===0&&e.shiftKey)){rcSeen=e.button===2;sc.setPointerCapture(e.pointerId);pan3={id:e.pointerId,btn:e.button,n:scr2n(e.clientX,e.clientY),x0:e.clientX,y0:e.clientY,moved:false};sc.style.cursor='move';return}
- if(e.button!==0)return;sc.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];sc.style.cursor='grabbing'};
-sc.onpointerup=sc.onpointercancel=e=>{
- if(pan3&&pan3.id===e.pointerId){const o=pan3;pan3=null;sc.style.cursor='grab';if(o.btn===2&&!o.moved&&e.type==='pointerup'&&state.pl.mode==='new')pick(e);if(e.pointerType!=='touch')return}
- if(e.pointerType==='touch'){T3.delete(e.pointerId);clearTimeout(t3LP);if(T3.size===1){const p=[...T3.values()][0];p.moved=true;drag=[p.x,p.y]}else drag=null;sc.style.cursor='grab';return}drag=null;sc.style.cursor='grab'};
-sc.onpointermove=e=>{
- if(pan3&&e.pointerId===pan3.id&&e.pointerType!=='touch'){if(!pan3.moved&&Math.hypot(e.clientX-pan3.x0,e.clientY-pan3.y0)<PANPX)return;pan3.moved=true;pan3Move(e.clientX,e.clientY);return}
- if(e.pointerType==='touch'){const p=T3.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;
-  if(pan3&&pan3.id===e.pointerId){if(!pan3.moved&&Math.hypot(p.x-pan3.x0,p.y-pan3.y0)<LPPX)return;pan3.moved=true;pan3Move(p.x,p.y);return}
-  if(T3.size>=2){const d=d3();state.s3.zoom=Math.max(.5,Math.min(3,state.s3.zoom*d/t3D));t3D=d;S3.markDirty();return}
-  if(!p.moved&&Math.hypot(p.x-p.x0,p.y-p.y0)>=LPPX){p.moved=true;clearTimeout(t3LP)}}
- if(!drag)return;state.s3.yaw+=(e.clientX-drag[0])*.01;state.s3.pitch=Math.max(-1.5,Math.min(1.5,state.s3.pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];S3.markDirty()};
+/* pannello 3D (tre pagine, range pdg, centro, qualità) e gesti sul canvas 3D: views/surface3d/panel.js */
+PN=initPanel({CLIM,LPMS,LPPX,full:()=>full(),fullLv:()=>fullLv(),setLv:v=>setLv(v),setRv:(v,s)=>setRv(v,s),rTog:()=>rTog(),rSync:s=>rSync(s),clR:v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100,touchAge:()=>Date.now()-lastTouch,markTouch:()=>{lastTouch=Date.now()}});
 /* pannello del piano: copie speculari dei controlli (le originali restano la fonte di verità) */
 const plp=$('plan-panel'),PLM=[['bn'],['it','itv'],['pb'],['pp'],['c'],['lv','lvv']],PLB=['s1','st','rs','d1','fit'];
 function syncPl(){{const q=$('p-pp'),o=$('pp');if(q.value!==o.value)q.value=o.value;q.disabled=o.disabled}for(const[k,b]of PLM){const o=$(k),p=$('pl-'+k);if(o.type==='range'&&p.max!==o.max)p.max=o.max;
@@ -703,16 +656,11 @@ function capt(){const n=state.pl.mode==='new';
 $('bn').addEventListener('change',capt);
 /* ---- Centro della vista 3D (2.0): finestra |z − c| ≤ R (o quadrato), c = cx3 + i·cy3. Con «Metà Im z ≥ 0» il centro resta sull'asse reale. ---- */
 function tfc(x,y){const f=v=>String(+v.toFixed(3)).replace('-','−');return f(x)+' '+(y<0?'−':'+')+' '+f(Math.abs(y))+'i'}
-function cenSync(){const a=$('p-cx'),b=$('p-cy');if(!a)return;if(document.activeElement!==a)a.value=+state.s3.cx3.toFixed(4);if(document.activeElement!==b)b.value=+state.s3.cy3.toFixed(4);b.disabled=state.s3.half;$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3)}
-$('p-cx').oninput=e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;state.s3.cx3=Math.max(-CLIM,Math.min(CLIM,v));$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3);build();drawSurf()};
-$('p-cy').oninput=e=>{const v=parseFloat(e.target.value);if(!isFinite(v)||state.s3.half)return;state.s3.cy3=Math.max(-CLIM,Math.min(CLIM,v));$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3);build();drawSurf()};
-$('p-c0').onclick=()=>{state.s3.cx3=state.s3.cy3=0;cenSync();build();drawSurf()};
-cenSync();
-sc.addEventListener('wheel',e=>{e.preventDefault();state.s3.zoom=Math.max(.5,Math.min(3,state.s3.zoom*Math.exp(-e.deltaY*.001)));S3.markDirty()},{passive:false});
+function cenSync(){if(PN)PN.cenSync()}
 (function loop(ts){if(tw){if(tw.t0<0)tw.t0=ts;const k=Math.min(1,(ts-tw.t0)/tw.ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   state.pl.vs=Math.exp(Math.log(tw.v0)+(Math.log(tw.v1)-Math.log(tw.v0))*e);state.pl.vcx=tw.x+(tw.x0-tw.x)*state.pl.vs/tw.v0;state.pl.vcy=tw.y+(tw.y0-tw.y)*state.pl.vs/tw.v0;renderPlan();if(k>=1)tw=null}
- if(panDirty){panDirty=false;build();S3.markDirty()}
- const spin=state.s3.auto&&!drag;if(spin)state.s3.yaw+=.008;if(state.s3.anim){setLv(.1+(Math.max(.2,state.s3.lg?Math.expm1(.6*Math.log1p(S3.mmax())):.6*S3.mmax())-.1)*(.5+.5*Math.cos(ts/1300)));fullLv()}else if(spin||S3.isDirty())drawSurf();if(plp.classList.contains('open'))syncPl();requestAnimationFrame(loop)})(0);
+ if(PN.takePanDirty()){build();S3.markDirty()}
+ const spin=state.s3.auto&&!PN.dragging();if(spin)state.s3.yaw+=.008;if(state.s3.anim){setLv(.1+(Math.max(.2,state.s3.lg?Math.expm1(.6*Math.log1p(S3.mmax())):.6*S3.mmax())-.1)*(.5+.5*Math.cos(ts/1300)));fullLv()}else if(spin||S3.isDirty())drawSurf();if(plp.classList.contains('open'))syncPl();requestAnimationFrame(loop)})(0);
 new ResizeObserver(()=>{if(DQ.on)return;size()}).observe($('mn'));
 const themeRefresh=()=>{for(const k in CC)delete CC[k];drawSurf();SB.draw()};new MutationObserver(themeRefresh).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeRefresh);
@@ -728,24 +676,10 @@ PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf(
 /* 2.5: etichetta f(z) = apre/chiude il pannello; formula = alterna forma normale e fattorizzata (anche a pannello chiuso) */
 $('fz').addEventListener('click',e=>{if(e.target.closest('#fzo'))$('toggle-coeffs').click();else if(e.target.closest('#fzf'))toggleFZF()});
 $('fz').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.id==='fzf'){e.preventDefault();toggleFZF()}});
-document.querySelectorAll('#p-seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#p-seg button').forEach(x=>x.setAttribute('aria-checked',x===b));document.querySelectorAll('#surf-panel [data-pg]').forEach(d=>d.hidden=d.dataset.pg!==b.dataset.pgb)});
 $('p-pp').onchange=e=>{const o=$('pp');o.value=e.target.value;o.dispatchEvent(new Event('change',{bubbles:true}));syncPl()};
 /* ---- 2.3: qualità grafica 3D (facoltativa, spenta di default; nessun effetto sui calcoli) ---- */
 
-function syncWireUI(){
- const wf=state.s3.gfx.MAT===2||state.s3.gfx.MAT===3,ids=['p-sm','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'];
- for(const id of ids){const el=$(id);if(!el)continue;el.disabled=wf||!S3.hasGL()}
- if(wf){if(state.s3.gfx.LMK){state.s3.gfx.LMK=false;const e=$('p-lm');if(e)e.checked=false}}
-}
-
-$('p-sm').onchange=e=>{state.s3.gfx.SMO=e.target.checked;drawSurf()};
-$('p-mt').onchange=e=>{const v=e.target.value;state.s3.gfx.MAT=v==='wireframe2'?3:v==='wireframe'?2:v==='gloss'?1:0;if(state.s3.gfx.MAT===3)S3.resetDens();syncWireUI();drawSurf()};
-$('p-lu').onchange=e=>{state.s3.gfx.LU=e.target.checked;drawSurf()};
-$('p-ld').onchange=e=>{state.s3.gfx.LD=e.target.checked;drawSurf()};
-$('p-bu').onchange=e=>{state.s3.gfx.SXU=e.target.checked;drawSurf()};
-$('p-bd').onchange=e=>{state.s3.gfx.SXD=e.target.checked;drawSurf()};
-for(const[id,f]of[['p-lu-i',v=>state.s3.gfx.IU=v],['p-ld-i',v=>state.s3.gfx.ID=v],['p-bu-i',v=>state.s3.gfx.IBU=v],['p-bd-i',v=>state.s3.gfx.IBD=v]])$(id).oninput=e=>{f(+e.target.value);drawSurf()};
-$('p-lm').onchange=e=>{state.s3.gfx.LMK=e.target.checked;drawSurf()};
+PN.initQuality();
 /* 2.6: un solo stato SECV per la sezione viola, due caselle sincronizzate (pagina Dettaglio del 3D e pannello del piano di Gauss) */
 function setSecV(v){state.sec.SECV=v;$('p-sc').checked=v;$('pl-sc').checked=v;drawSurf();drawPlan()}
 $('p-sc').onchange=e=>setSecV(e.target.checked);$('pl-sc').onchange=e=>setSecV(e.target.checked);

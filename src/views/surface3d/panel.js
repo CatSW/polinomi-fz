@@ -1,0 +1,106 @@
+/**
+ * views/surface3d/panel.js — pannello «Controlli Vista 3D» (tre pagine), centro della finestra, range pdg, qualità grafica e gesti sul canvas 3D.
+ * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
+ * Scopo: collega i controlli p-* del pannello (Vista, Dettaglio, Qualità) e i gesti di mouse/tocco su #surf (rotazione, zoom, pizzico, pan con tasto destro/Maiusc/pressione lunga, pick).
+ *   Le copie nella barra (r, lv, h, dm, hf, up, l, a, an, rc) e i servizi condivisi col piano (setLv, setRv, rTog, full, fullLv) restano nel legacy e arrivano da host.
+ *   Resta nel legacy il cablaggio di p-pp, p-sc e Ctrl+R (condivisi col pannello del piano o globali).
+ * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/gfx/yoff, pl.probe (via ponte)
+ * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
+ * @provides: nessuno  @uses: nessuno (host iniettato: full, fullLv, setLv, setRv, rTog, rSync, clR, touchAge, markTouch, costanti)
+ * Import: kernel ($), state (state), surface3d (legacyBridge, transitorio)
+ * Id DOM posseduti: surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
+ * Export: initPanel(host) -> {cenSync, syncWire, initQuality, dragging, takePanDirty}
+ * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
+ */
+import {$} from '../../core/kernel.js';
+import {state} from '../../core/state.js';
+import {legacyBridge as S3} from './surface3d.js';
+
+export function initPanel(h){
+ const sc=$('surf'),{CLIM,LPMS,LPPX}=h,build=()=>S3.build(),heights=()=>S3.heights(),drawSurf=()=>S3.drawSurf();
+ let panDirty=false,pan3=null,rcSeen=false,drag=null;
+
+ /* ---- apertura/chiusura e pagine del pannello ---- */
+ $('toggle-panel').onclick=()=>{ const p=$('surf-panel'); if(p.classList.contains('open')){p.classList.remove('open')}else{p.classList.add('open'); $('coeffs-panel').classList.remove('open')} drawSurf(); };
+ $('close-panel').onclick=()=>{ $('surf-panel').classList.remove('open'); drawSurf(); };
+ document.querySelectorAll('#p-seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#p-seg button').forEach(x=>x.setAttribute('aria-checked',x===b));document.querySelectorAll('#surf-panel [data-pg]').forEach(d=>d.hidden=d.dataset.pg!==b.dataset.pgb)});
+
+ /* ---- offset verticale: slider manuale; il valore iniziale centra verticalmente ciò che è disegnato ---- */
+ $('p-off').oninput=e=>{state.s3.yoff=+e.target.value;$('p-offv').textContent=state.s3.yoff.toFixed(2);drawSurf()};
+ $('p-off').ondblclick=()=>S3.setOff(S3.calibOff());
+
+ /* ---- range pdg: etichetta (scala 10/100), campo numerico, slider; i duplicati del pannello del piano restano nel legacy ---- */
+ for(const id of['p-rl']){$(id).onclick=e=>{e.preventDefault();h.rTog()};$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();h.rTog()}}}
+ {const rn=$('p-rn');
+  rn.oninput=()=>{const v=parseFloat(rn.value);if(!isFinite(v)||v<.1||v>100)return;if(h.clR(v)!==state.s3.R)h.setRv(v,'n')};
+  rn.onchange=()=>{const v=parseFloat(rn.value);if(!isFinite(v)){h.rSync();return}if(h.clR(v)!==state.s3.R)h.setRv(v);else h.rSync()};
+  rn.addEventListener('wheel',e=>{if(document.activeElement!==rn)return;e.preventDefault();h.setRv(state.s3.R+(e.deltaY<0?.05:-.05))},{passive:false})}
+ $('p-r').oninput=e=>h.setRv(+e.target.value,'s');
+
+ /* ---- quota, altezza, dominio, metà piano, sopra la quota, altezza logaritmica, rotazione, anima, curve reali (copie della barra) ---- */
+ $('p-lv').oninput=e=>{h.setLv(+e.target.value);h.fullLv()};
+ $('p-h').oninput=e=>{state.s3.hs=+e.target.value;$('h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};
+ $('p-h').onchange=()=>{build();drawSurf()};
+ $('p-dm').onchange=e=>{state.s3.polar=e.target.value==='1';$('dm').value=e.target.value;build();h.full()};
+ $('p-hf').onchange=e=>{state.s3.half=e.target.checked;$('hf').checked=state.s3.half;if(state.s3.half)state.s3.cy3=0;cenSync();build();h.full()};
+ $('p-up').onchange=e=>{state.s3.upm=e.target.value;$('up').value=state.s3.upm;drawSurf()};
+ $('p-l').onchange=e=>{state.s3.lg=e.target.checked;$('l').checked=state.s3.lg;build();drawSurf()};
+ $('p-a').onchange=e=>{state.s3.auto=e.target.checked;$('a').checked=state.s3.auto};
+ $('p-an').onchange=e=>{state.s3.anim=e.target.checked;$('an').checked=state.s3.anim};
+ $('p-rc').onchange=e=>{state.s3.showR=e.target.checked;$('rc').checked=state.s3.showR;drawSurf()};
+
+ /* ---- Centro della vista 3D: finestra |z − c| ≤ R (o quadrato), c = cx3 + i·cy3. Con «Metà Im z ≥ 0» il centro resta sull'asse reale. ---- */
+ function cenSync(){const a=$('p-cx'),b=$('p-cy');if(!a)return;if(document.activeElement!==a)a.value=+state.s3.cx3.toFixed(4);if(document.activeElement!==b)b.value=+state.s3.cy3.toFixed(4);b.disabled=state.s3.half;$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3)}
+ $('p-cx').oninput=e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;state.s3.cx3=Math.max(-CLIM,Math.min(CLIM,v));$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3);build();drawSurf()};
+ $('p-cy').oninput=e=>{const v=parseFloat(e.target.value);if(!isFinite(v)||state.s3.half)return;state.s3.cy3=Math.max(-CLIM,Math.min(CLIM,v));$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3);build();drawSurf()};
+ $('p-c0').onclick=()=>{state.s3.cx3=state.s3.cy3=0;cenSync();build();drawSurf()};
+ cenSync();
+
+ /* ---- gesti sul 3D: tocco (un dito ruota, due dita pizzico, pressione lunga = punto giallo con Bacini di Newton), mouse (trascina ruota, tasto destro/Maiusc sposta, rotella zoom) ---- */
+ sc.oncontextmenu=e=>{e.preventDefault();if(h.touchAge()<1500)return;if(rcSeen){rcSeen=false;return}S3.pickProbe(e)};
+ const T3=new Map();let t3LP=null,t3D=1;
+ const d3=()=>{const[a,b]=[...T3.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1};
+ const PANPX=4;
+ /* pan 3D (2.0): raggio schermo -> piano z=0 della scena, in coordinate normalizzate della finestra; il punto afferrato resta sotto il cursore (il centro cx3,cy3 della finestra si sposta di conseguenza e la mesh viene ricampionata) */
+ function pan3Move(cx,cy){const n=S3.scr2n(cx,cy);if(!n)return;if(!pan3.n){pan3.n=n;return}const dx=(pan3.n[0]-n[0])*state.s3.R,dy=state.s3.half?0:(pan3.n[1]-n[1])*state.s3.R;state.s3.cx3=Math.max(-CLIM,Math.min(CLIM,state.s3.cx3+dx));state.s3.cy3=Math.max(-CLIM,Math.min(CLIM,state.s3.cy3+dy));pan3.n=n;panDirty=true;cenSync()}
+ sc.onpointerdown=e=>{
+  rcSeen=false;
+  if(e.pointerType==='touch'){h.markTouch();try{sc.setPointerCapture(e.pointerId)}catch(_){}
+   T3.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false});clearTimeout(t3LP);
+   if(T3.size===1){drag=[e.clientX,e.clientY];sc.style.cursor='grabbing';
+    t3LP=setTimeout(()=>{const p=T3.size===1&&[...T3.values()][0];if(p&&!p.moved){drag=null;if(navigator.vibrate)navigator.vibrate(12);if(state.pl.mode==='new')S3.pickProbe({clientX:p.x,clientY:p.y});pan3={id:[...T3.keys()][0],btn:0,n:S3.scr2n(p.x,p.y),x0:p.x,y0:p.y,moved:false}}},LPMS)}
+   else if(T3.size===2){drag=null;pan3=null;t3D=d3()}
+   return}
+  if(e.button===2||(e.button===0&&e.shiftKey)){rcSeen=e.button===2;sc.setPointerCapture(e.pointerId);pan3={id:e.pointerId,btn:e.button,n:S3.scr2n(e.clientX,e.clientY),x0:e.clientX,y0:e.clientY,moved:false};sc.style.cursor='move';return}
+  if(e.button!==0)return;sc.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];sc.style.cursor='grabbing'};
+ sc.onpointerup=sc.onpointercancel=e=>{
+  if(pan3&&pan3.id===e.pointerId){const o=pan3;pan3=null;sc.style.cursor='grab';if(o.btn===2&&!o.moved&&e.type==='pointerup'&&state.pl.mode==='new')S3.pickProbe(e);if(e.pointerType!=='touch')return}
+  if(e.pointerType==='touch'){T3.delete(e.pointerId);clearTimeout(t3LP);if(T3.size===1){const p=[...T3.values()][0];p.moved=true;drag=[p.x,p.y]}else drag=null;sc.style.cursor='grab';return}drag=null;sc.style.cursor='grab'};
+ sc.onpointermove=e=>{
+  if(pan3&&e.pointerId===pan3.id&&e.pointerType!=='touch'){if(!pan3.moved&&Math.hypot(e.clientX-pan3.x0,e.clientY-pan3.y0)<PANPX)return;pan3.moved=true;pan3Move(e.clientX,e.clientY);return}
+  if(e.pointerType==='touch'){const p=T3.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;
+   if(pan3&&pan3.id===e.pointerId){if(!pan3.moved&&Math.hypot(p.x-pan3.x0,p.y-pan3.y0)<LPPX)return;pan3.moved=true;pan3Move(p.x,p.y);return}
+   if(T3.size>=2){const d=d3();state.s3.zoom=Math.max(.5,Math.min(3,state.s3.zoom*d/t3D));t3D=d;S3.markDirty();return}
+   if(!p.moved&&Math.hypot(p.x-p.x0,p.y-p.y0)>=LPPX){p.moved=true;clearTimeout(t3LP)}}
+  if(!drag)return;state.s3.yaw+=(e.clientX-drag[0])*.01;state.s3.pitch=Math.max(-1.5,Math.min(1.5,state.s3.pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];S3.markDirty()};
+ sc.addEventListener('wheel',e=>{e.preventDefault();state.s3.zoom=Math.max(.5,Math.min(3,state.s3.zoom*Math.exp(-e.deltaY*.001)));S3.markDirty()},{passive:false});
+
+ /* ---- qualità grafica 3D (facoltativa, spenta di default; nessun effetto sui calcoli) ---- */
+ function syncWire(){
+  const wf=state.s3.gfx.MAT===2||state.s3.gfx.MAT===3,ids=['p-sm','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'];
+  for(const id of ids){const el=$(id);if(!el)continue;el.disabled=wf||!S3.hasGL()}
+  if(wf){if(state.s3.gfx.LMK){state.s3.gfx.LMK=false;const e=$('p-lm');if(e)e.checked=false}}
+ }
+ /* registrata a parte: nel legacy questi handler nascono dopo loadHash(), quindi gli eventi sintetici di applyView durante l'avvio non li raggiungono (comportamento invariato) */
+ function initQuality(){
+  $('p-sm').onchange=e=>{state.s3.gfx.SMO=e.target.checked;drawSurf()};
+  $('p-mt').onchange=e=>{const v=e.target.value;state.s3.gfx.MAT=v==='wireframe2'?3:v==='wireframe'?2:v==='gloss'?1:0;if(state.s3.gfx.MAT===3)S3.resetDens();syncWire();drawSurf()};
+  $('p-lu').onchange=e=>{state.s3.gfx.LU=e.target.checked;drawSurf()};
+  $('p-ld').onchange=e=>{state.s3.gfx.LD=e.target.checked;drawSurf()};
+  $('p-bu').onchange=e=>{state.s3.gfx.SXU=e.target.checked;drawSurf()};
+  $('p-bd').onchange=e=>{state.s3.gfx.SXD=e.target.checked;drawSurf()};
+  for(const[id,f]of[['p-lu-i',v=>state.s3.gfx.IU=v],['p-ld-i',v=>state.s3.gfx.ID=v],['p-bu-i',v=>state.s3.gfx.IBU=v],['p-bd-i',v=>state.s3.gfx.IBD=v]])$(id).oninput=e=>{f(+e.target.value);drawSurf()};
+  $('p-lm').onchange=e=>{state.s3.gfx.LMK=e.target.checked;drawSurf()};
+ }
+ return{cenSync,syncWire,initQuality,dragging:()=>!!drag,takePanDirty:()=>{const d=panDirty;panDirty=false;return d}};
+}
