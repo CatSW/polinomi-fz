@@ -383,7 +383,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/module-map.md
 
 ## M4 - Funzioni
-<next_task>
+
 ### T4.1 - S7 editor e storico (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `editor/` (bozza, pagine radici, modalità Normale/Radici/Testo, intestazione f(z)). Storico già in state. Golden verdi; Undo/Redo e Ctrl+Z/Y verificati.
@@ -413,7 +413,8 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-</next_task>
+
+<next_task>
 ### T4.2 - S8 root-tools (R2)
 - **Rischio**: R2
 - **Obiettivo**: Estrarre `tools/root-tools.js` (radice dal piano, sposta, cancella; mutua esclusione). Golden verdi; tre strumenti e mutua esclusione verificati.
@@ -440,7 +441,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ### T4.3 - S9 persist (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `persist/persist.js` con registro delle fette; aggiungere `data/presets.json` e `data/view-config.schema.json` (formato 2.9 congelato). Round-trip JSON e `#v=` identici ai golden; file 2.x caricabili.
@@ -550,6 +551,8 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 ### T5.2 Fix bug scoperti
 
 Fix: handler di qualità registrati dopo loadHash(). Gli handler di p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm (oggi initQuality() in src/views/surface3d/panel.js) vengono registrati dopo loadHash() in legacy.js. applyView li pilota con eventi sintetici (ck/sl), quindi con graphics nell’hash all’avvio nessun handler li riceve: i controlli mostrano i valori dell’hash ma state.s3.gfx resta di default. Fix: registrarli prima di loadHash() (fondere initQuality in initPanel, o far sì che main.js chiami l’init prima). Test: e2e che carica con graphics nell’hash e verifica state.s3.gfx e che il 3D cambi.
+
+- ticks(): con un estremo non finito il ciclo for fa push senza fine e lancia «RangeError: Invalid array length» durante il disegno della sezione. Con f=z³−1 e editor chiuso, aggiungere dal piano la radice a circa 0.79+0.79i interrompe applyDraft prima di histPush: f(z) cambia ma Undo non compare. Presente anche nella baseline 2.9. Correzione proposta: guard iniziale if(!isFinite(a)||!isFinite(b)||!(b>a))return[] (R1). Verifica: lo scenario sc_known_ticks di tests/e2e/editor_tools_e2e.py passa da XFAIL a XPASS, e va promosso a verifica.
 
 ### M42 - END OF PLAN
 

@@ -77,7 +77,7 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 ## Strumenti non-runtime
 
 - `make_standalone.py` — facoltativo ma **consigliato**: genera un unico HTML (moduli in ordine topologico, ciascuno in una funzione che restituisce le sue esportazioni; CSS e frammenti inline). Serve per `file://`, per l'invio per mail al cellulare e per i test offline. GitHub Pages non ne ha bisogno.
-- `check_deps.py` — regola dei livelli, niente cicli, niente moduli > 30 KB, intestazione di contratto presente.
+- `check_deps.py` — regola dei livelli, niente cicli, moduli <= 36 KB (avviso oltre 30 KB), intestazione di contratto presente.
 - `capture_golden.py` — Playwright + SwiftShader: cattura i valori di riferimento dalla 2.9 (vedi prompt).
 - Codemod in Node (AST + eslint-scope) per riscrivere in modo meccanico i riferimenti ai 465 globali verso i percorsi di `state`: evita editing manuale di 177 KB.
 

@@ -1,5 +1,6 @@
-import {F as evalF,cmul,effDeg,coList,rtsC,expandPages,scalarMult,flatten,groupRoots} from './core/poly-math.js';
-import {ParseErr,parsePoly,polyText,normHTML as normHTMLk,factStr} from './text/poly-text.js';
+import {initEditor} from './editor/editor.js';
+import {F as evalF,cmul,effDeg,expandPages} from './core/poly-math.js';
+import {ParseErr,parsePoly,polyText} from './text/poly-text.js';
 import {ok,hsl,PH,MK,OI} from './shared/palette.js';
 import {legacyBridge as S3} from './views/surface3d/surface3d.js';
 import {initPanel} from './views/surface3d/panel.js';
@@ -12,7 +13,7 @@ import {legacyBridge as PB} from './views/plane/plane.js';
 var DQ={on:false,scale:.5,iter:10,ms:0,ema:0,n:0};function ITeff(){return DQ.on?Math.min(state.pl.IT,DQ.iter):state.pl.IT}function itLabel(){return DQ.on?`anteprima ${Math.round(DQ.scale*100)}% · ${ITeff()} iter · ${DQ.ms.toFixed(0)} ms/frame`:`${state.pl.IT} iterazioni`}
 const $=id=>document.getElementById(id),TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c',ZM=1.26;
 const LS0=81;/* 2.6: posizione iniziale (0–100) degli slider di intensità: corrisponde all'intensità fissa della 2.5 */
-let AV=-1,HOLDV=false,AHOLD=false,FZF=false;
+let AV=-1,HOLDV=false,AHOLD=false;
 setPoly({K:[-1,0,0,1,0,0,0,0,0],KJ:[0,0,0,0,0,0,0,0,0]},{history:false,source:'legacy:init'});
 Object.assign(state.s3,{R:1.8,hs:1,cont:true,lg:true,auto:false,anim:false,upm:'gh',lv:2,polar:true,half:false,showR:true,pph:'att'});
 Object.assign(state.s3.gfx,{SMO:false,LU:false,LD:false,SXU:false,SXD:false,IU:LS0,ID:LS0,IBU:LS0,IBD:LS0,LMK:false,MAT:0});
@@ -142,84 +143,17 @@ const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;tw=null;
 const hasIm=()=>state.poly.KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
 const clonePages=p=>p.map(q=>({a:q.a.slice(),m:q.m}));
-const leadOf=(Kr,Ki)=>{const n=effDeg(Kr,Ki);return[Kr[n],Ki[n]]};
 const getFact=()=>getAnalysis().groups;
 function analyze(){const v=state.poly.version;if(AV===v)return;AV=v;if(!AHOLD)SB.yForget();getAnalysis()}
-const normHTML=()=>normHTMLk(state.poly.K,state.poly.KJ);
-function fzText(){if(FZF)analyze();const fz=FZF&&getAnalysis().groups&&getAnalysis().groups.length,s=fz?factStr(getAnalysis().lead,getAnalysis().groups,true):normHTML();
- $('fz').innerHTML='<button type="button" class="fzo" id="fzo" title="Apri o chiudi il pannello f(z)" aria-label="Apri o chiudi il pannello f(z)">f(z)</button> = <span class="fzf" id="fzf" role="button" tabindex="0" title="'+(fz?'Clic: forma normale (sviluppata)':'Clic: forma fattorizzata')+'">'+(s||'0')+'</span>'}
-const toggleFZF=()=>{FZF=!FZF;fzText()};
 
-/* ---- Editor: bozza DR = {mode, K,KJ (coefficienti), pages, truth: rappresentazione sorgente, cOK/rOK: coerenza di ciascuna con la sorgente, solved: radici del solver per i coefficienti della bozza} ---- */
-let DR=null,closeArm=0,pickMode=false,delMode=false;
-const SUPD='⁰¹²³⁴⁵⁶⁷⁸',SUBD='₀₁₂₃₄₅₆₇₈',tl=k=>`c${SUBD[k]} · ${k===0?'1':k===1?'z':'z'+SUPD[k]}`,nzc=(r,i)=>Math.hypot(r,i)>=1e-12;
-const TIP=['Quattro radici simmetriche: ±1 e ±i','Tre radici reali: −1, 0 e 1','Quattro radici reali: ±1 e ±2','Radice doppia in 1 e semplice in −1: la fase gira due volte attorno a 1, Newton converge lentamente'];
-const PRE=[['z⁴ − 1',[1,0,0,0,-1],0,1.4,[[[1,0],1],[[-1,0],1],[[0,1],1],[[0,-1],1]]],['z³ − z',[0,1,0,-1,0],0,.6,[[[0,0],1],[[1,0],1],[[-1,0],1]]],['z⁴ − 5z² + 4',[1,0,-5,0,4],0,7,[[[1,0],1],[[-1,0],1],[[2,0],1],[[-2,0],1]]],['(z−1)²(z+1)',[0,1,-1,-1,1],2,1.85,[[[1,0],2],[[-1,0],1]]]];
-const degR=D=>D.pages.reduce((x,q)=>x+q.m,0),zeroA=A=>!A[0]&&!A[1];
-const isZeroF=(Kr,Ki)=>effDeg(Kr,Ki)<1&&!nzc(Kr[0],Ki[0]);
-const issue=()=>{const D=DR;if(D.mode==='text'&&D.txtEdit)return'';if(D.truth==='coef'&&isZeroF(D.K,D.KJ))return'La funzione non può essere nulla (modulo 0 ovunque, fase indefinita): imposta almeno un coefficiente diverso da zero.';if(D.truth==='root'&&zeroA(D.A))return'Il coefficiente K deve essere diverso da zero.';return''};
-function edStatus(note,force){const D=DR,m=issue(),e=$('ed-msg');e.textContent=force&&note?note:(m||note||(D.dirty?'Modifiche non confermate.':''));e.className='ed-msg'+(m||(force&&note)?' err':'');$('ed-ok').disabled=!!m}
-function touch(src){const D=DR;D.dirty=true;closeArm=0;if(src==='coef'){D.truth='coef';D.cOK=true;D.rOK=false;D.solved=null}else{D.truth='root';D.rOK=true;D.cOK=false}}
-const EB=$('coeffs-body');
-EB.innerHTML=`<div class="ed-nav"><select id="ed-mode" hidden aria-hidden="true" tabindex="-1"><option value="coef">Forma normale</option><option value="root">Forma a radici</option><option value="text">Testo</option></select><div class="mseg" id="ed-seg" role="radiogroup" aria-label="Forma di inserimento di f(z)"><button type="button" role="radio" data-m="coef" title="Forma normale" aria-label="Forma normale">zⁿ</button><button type="button" role="radio" data-m="root" title="Forma a radici" aria-label="Forma a radici">(z−a)</button><button type="button" role="radio" data-m="text" title="Testo" aria-label="Testo">TXT</button></div></div>
-<div class="ed-sec ed-glob" id="ed-glob" hidden>
-<div class="ed-glob-hd" id="ed-glob-hd" title="Coefficiente globale K: moltiplica l’intera funzione per K">
-<span id="ed-glob-sum">K = 1</span>
-<button type="button" class="ed-glob-tog" id="ed-glob-tog" title="Espandi o richiudi il coefficiente K" aria-expanded="false" aria-controls="ed-glob-body">▾</button>
-</div>
-<div class="ed-glob-body" id="ed-glob-body">
-<div class="ed-info">Coefficiente globale K: moltiplica tutto il polinomio</div>
-<div id="ed-glob-sliders"></div>
-<div class="ed-info">|K| scala l’altezza della superficie di |f(z)|; arg(K) sposta la fase del polinomio. Non sposta le radici.</div>
-</div>
-</div>
-<div class="ed-nav" id="ed-navrow"><button id="ed-prev" title="Precedente">◀</button><select id="ed-sel"></select><button id="ed-next" title="Successivo">▶</button></div>
-<div class="ed-info" id="ed-info"></div>
-<div class="ed-sec" id="ed-coef"></div>
-<div class="ed-sec" id="ed-root"></div>
-<div class="ed-sec" id="ed-text"><div class="ed-rad" role="radiogroup" aria-label="Forma del testo"><label><input type="radio" name="ed-tf" value="n" checked> Forma normale</label><label><input type="radio" name="ed-tf" value="f"> Forma fattorizzata</label></div><textarea id="ed-txt" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="z3 + (0.5 + 3.4i)·z2 − 1.73i"></textarea><div class="pbtn"><button id="ed-parse" title="Acquisisce il polinomio (o il JSON) nella bozza">Interpreta</button></div><div class="ed-info">Accetta z8, z^8 o z⁸; coefficienti complessi come (0.5 + 3.4i) o 2i; ·, * o accostamento; anche forme fattorizzate come (z−1)^2(z+1). Con «Forma fattorizzata» il testo mostra K·(z−r₁)·…·(z−rₙ), molteplicità come esponenti; Interpreta accetta entrambe le forme. Decimali con punto o virgola. Grado massimo 8. Incollando un JSON esportato con «Esporta JSON» si ripristinano f(z) e vista. «Condividi questa vista» (icona accanto a Readme) copia un link che riapre la stessa f(z) e la stessa vista; il JSON resta il formato di riferimento.</div></div>
-<div class="pbtn" id="ed-act"><button id="ed-exp" title="Copia negli appunti il JSON con f(z) e i parametri di visualizzazione">Esporta JSON</button></div>
-<div class="ed-msg" id="ed-msg"></div>
-<div class="ed-info">Esempi:</div><div class="pbtn" id="ed-ex"></div>`;
-function mkSl(host,label,onv){const l=document.createElement('label');l.innerHTML=`<span>${label}</span><input type="range" min="-4" max="4" step="0.05" value="0"><input type="number" step="0.05" value="0">`;host.appendChild(l);const[sl,nb]=l.querySelectorAll('input');
- sl.oninput=()=>{nb.value=+(+sl.value).toFixed(4);sl.classList.remove('ov');onv(+sl.value)};
- nb.oninput=()=>{const v=parseFloat(nb.value);if(isNaN(v))return;sl.value=v;sl.classList.toggle('ov',Math.abs(v)>4);onv(v)};
- return{lab:l.firstChild,set:v=>{sl.value=v;nb.value=+v.toFixed(4);sl.classList.toggle('ov',Math.abs(v)>4)}}}
-const ec=$('ed-coef'),er=$('ed-root'),et=$('ed-text'),eg=$('ed-glob');
-const cUp=()=>{touch('coef');navCoef();edStatus()},rUp=()=>{touch('root');navRoot();edStatus()};
-const cR=mkSl(ec,'Re c',v=>{DR.K[DR.t]=v;cUp()}),cI=mkSl(ec,'Im c',v=>{DR.KJ[DR.t]=v;cUp()});
-ec.insertAdjacentHTML('beforeend','<div class="pbtn"><button id="ed-zero" title="Azzera parte reale e immaginaria del termine corrente">Azzera termine</button></div>');
-const aR=mkSl($('ed-glob-sliders'),'Re(K)',v=>{DR.A[0]=v;kHead();rUp()}),aI=mkSl($('ed-glob-sliders'),'Im(K)',v=>{DR.A[1]=v;kHead();rUp()}),rR=mkSl(er,'Re a',v=>{DR.pages[DR.p].a[0]=v;rUp()}),rI=mkSl(er,'Im a',v=>{DR.pages[DR.p].a[1]=v;rUp()});
-function kFmt(v){const s=cP(v);if(!s.includes('.'))return s;const t=s.replace(/(\.[0-9]*?)0+$/,'$1');return /\.$/.test(t)?t+'0':t}
-function kHead(){const A=DR&&DR.A?DR.A:getAnalysis().lead,re=A[0],im=A[1],mod=Math.hypot(re,im),arg=((Math.atan2(im,re)*180/Math.PI)%360+360)%360;
- const cart=Math.abs(im)<1e-12?(Math.abs(re)<1e-12?'0':kFmt(re)):(Math.abs(re)<1e-12?(im<0?'−':'')+kFmt(Math.abs(im))+'i':`${kFmt(re)} ${im<0?'−':'+'} ${kFmt(Math.abs(im))}i`);
- const el=$('ed-glob-sum');if(el)el.innerHTML=`<span class="it">K = ${cart}<span class="sp">&nbsp;·</span></span><span class="it">|K| = ${kFmt(mod)}<span class="sp">&nbsp;·</span></span><span class="it">arg(K) = ${arg.toFixed(1)}°</span>`}
-$('ed-glob-hd').onclick=e=>{if(e.target.closest('#ed-glob-tog')||e.target.id==='ed-glob-tog')return;const b=$('ed-glob');b.classList.toggle('open');$('ed-glob-tog').setAttribute('aria-expanded',b.classList.contains('open'))};
-$('ed-glob-tog').onclick=e=>{e.stopPropagation();const b=$('ed-glob');b.classList.toggle('open');$('ed-glob-tog').setAttribute('aria-expanded',b.classList.contains('open'))};
-er.insertAdjacentHTML('beforeend',`<label><span>molt</span><select id="ed-m" title="Livello molteplicità radice" aria-label="Livello molteplicità radice"></select></label>
-<div class="pbtn"><button id="ed-add" title="Nuova radice (molt = 1)">+ Radice</button><button id="ed-del" title="Riduce molt di uno; se molt = 1 elimina la pagina">🗑</button><button id="ed-conj" title="Aggiunge il coniugato della radice corrente">Coniugata</button><button id="ed-opp" title="Aggiunge −a: simmetrica della radice corrente rispetto all’origine">Opposta</button><button id="ed-pick" title="Sceglie la nuova radice cliccando sul piano di Gauss"><svg class="bi" width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1.5v10M1.5 6.5h10" stroke="#e5252a" stroke-width="3.2" stroke-linecap="butt" fill="none"/></svg>Radice dal piano</button></div>`);
-function navCoef(){const D=DR,s=$('ed-sel');s.innerHTML='';for(let k=8;k>=0;k--){const o=document.createElement('option');o.value=k;o.textContent=tl(k)+(nzc(D.K[k],D.KJ[k])?' •':'');s.appendChild(o)}s.value=D.t;$('ed-prev').disabled=D.t>=8;$('ed-next').disabled=D.t<=0;$('ed-info').textContent='Grado effettivo: '+effDeg(D.K,D.KJ)+' (max 8)'}
-function navRoot(){const D=DR,s=$('ed-sel'),S=degR(D),q=D.pages[D.p],mx=8-(S-q.m);
- let z0=0;s.innerHTML=D.pages.map((q,i)=>{const a=z0;z0+=q.m;return`<option value="${i}">${q.m>1?`z${a}–z${a+q.m-1}`:`z${a}`} = ${fmt(q.a)}${q.m>1?` (molt = ${q.m})`:''}</option>`}).join('');s.value=D.p;
- const ms=$('ed-m');ms.innerHTML=Array.from({length:mx},(_,i)=>`<option>${i+1}</option>`).join('');ms.value=q.m;
- $('ed-prev').disabled=D.p<=0;$('ed-next').disabled=D.p>=D.pages.length-1;for(const i of['ed-add','ed-conj','ed-opp','ed-pick'])$(i).disabled=S>=8;$('ed-del').disabled=D.pages.length===1&&q.m===1;
- $('ed-info').textContent=`Pagina ${D.p+1}/${D.pages.length} · grado ${S}/8 · residuo ${8-S}`}
-function edRender(note,force){const D=DR,r=D.mode==='root',tx=D.mode==='text';$('ed-mode').value=D.mode;document.querySelectorAll('#ed-seg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.m===D.mode));ec.hidden=D.mode!=='coef';er.hidden=!r;eg.hidden=!r;et.hidden=!tx;$('ed-navrow').hidden=tx;
- if(tx){document.querySelectorAll('input[name="ed-tf"]').forEach(x=>x.checked=x.value===D.tf);$('ed-txt').value=D.text;$('ed-info').textContent='Grado effettivo (bozza): '+effDeg(D.K,D.KJ)+' (max 8)'}
- else if(r){D.p=Math.max(0,Math.min(D.p,D.pages.length-1));const q=D.pages[D.p];aR.set(D.A[0]);aI.set(D.A[1]);kHead();rR.set(q.a[0]);rI.set(q.a[1]);navRoot()}
- else{const t=D.t;cR.lab.textContent='Re c'+SUBD[t];cI.lab.textContent='Im c'+SUBD[t];cR.set(D.K[t]);cI.set(D.KJ[t]);navCoef()}
- edStatus(note,force)}
-
-/* ---- Modalità Testo: parser di polinomi in z con coefficienti complessi ---- */
-/* 2.5: radici e K della bozza, calcolati dai coefficienti se non ancora coerenti; testo nella forma scelta (D.tf: 'n' normale, 'f' fattorizzata) */
-function ensureRoots(D){if(D.rOK)return;D.solved=rtsC(coList(D.K,D.KJ));D.pages=groupRoots(D.solved,D.K,D.KJ);D.A=leadOf(D.K,D.KJ);D.rOK=true;D.p=0}
-function txtOf(D){if(D.tf!=='f')return polyText(D.K,D.KJ);ensureRoots(D);return D.pages.length?factStr(D.A,D.pages,false):polyText(D.K,D.KJ)}
-function doParse(){const D=DR,ta=$('ed-txt');D.text=ta.value;if(!D.txtEdit&&D.mode==='text'&&D.text===txtOf(D)){edStatus('Testo non modificato: nessuna variazione.');return true}if(D.text.trim().startsWith('{'))return doParseCfg(D.text.trim());
- try{const[Kr,Ki]=parsePoly(D.text);D.txtEdit=false;if(!(Kr.every((v,k)=>v===D.K[k]&&Ki[k]===D.KJ[k]))){D.K=Kr;D.KJ=Ki;touch('coef');D.repl=true}D.t=effDeg(Kr,Ki);const g=effDeg(Kr,Ki);edStatus(g?`Acquisito: grado ${g}.`:'Acquisita una funzione costante.');$('ed-info').textContent='Grado effettivo (bozza): '+g+' (max 8)';return true}
- catch(e){if(!(e instanceof ParseErr))throw e;edStatus(e.message+(e.pos==null?'':` (posizione ${e.pos+1})`),true);if(e.pos!=null){ta.focus();ta.setSelectionRange(e.pos,Math.min(e.pos+1,ta.value.length))}return false}}
-$('ed-parse').onclick=doParse;
-$('ed-txt').oninput=e=>{const D=DR;D.text=e.target.value;D.txtEdit=true;closeArm=0;edStatus('Testo modificato: premi Interpreta (o Conferma) per acquisirlo.')};
-
+let pickMode=false,delMode=false;
+/* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. Restano nel legacy gli strumenti sul piano (pick, sposta, cancella) e la persistenza (JSON, link) fino a S8/S9. */
+const ED=initEditor({cP:v=>cP(v),fmt:c=>fmt(c),viewState:()=>viewState(),normView:v=>normView(v),applyView:(o,r)=>applyView(o,r),parseCfg:t=>parseCfg(t),
+ autoView:()=>autoView(),applyHold:()=>applyHold(),holdY:()=>{SB.yHold();AHOLD=true},buildHeld:()=>{try{HOLDV=true;build()}finally{HOLDV=false;AHOLD=false}},
+ syncHf:()=>syncHf(),analyze:()=>analyze(),sbReset:()=>SB.reset(),drawSurf:()=>drawSurf(),
+ closeTools:()=>{delClose();moveCancel()},endPick:()=>{pickMode=false;$('pickbar').hidden=true},
+ startPick:own=>startPick(own),pickActive:()=>pickMode,toolBusy:()=>pickMode||delMode||moveMode,dragging:()=>RD.on});
+const{draft,begin,addAt,touch,degR,zeroA,isZeroF,leadOf,edRender,edStatus,applyDraft,draftCfg,fzText,histUI,snapState,histPush}=ED;
 /* ---- Nuova finestra R e quota |f| iniziale alla conferma di una nuova f(z) ---- */
 function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();let m=0;for(const r of getAnalysis().roots)m=Math.max(m,Math.hypot(r[0],r[1]));for(const p of getAnalysis().crit.realExtrema)m=Math.max(m,Math.abs(p.x));
  const setR=v=>{$('r').value=v;$('r').dispatchEvent(new Event('input',{bubbles:true}))};
@@ -289,19 +223,6 @@ function parseCfg(txt){let o;try{o=JSON.parse(txt)}catch(e){const m=/position (\
    if(!good)r.note+=' (radici del file ignorate: non coerenti con i coefficienti)'}}
  if(o.view!==undefined){const v=normView(o.view);if(!v.section)v.section={mode:'A',offset:0,angleDeg:0};if(Object.keys(v).length)r.view=v}
  if(!r.K&&!r.view)throw new ParseErr('JSON senza dati utilizzabili: nessuna f(z) né parametro di visualizzazione riconosciuto',null);return r}
-function doParseCfg(t){const D=DR,ta=$('ed-txt');
- try{const r=parseCfg(t);D.txtEdit=false;let g=null;
-  if(r.K){const same=r.K.every((v,k)=>v===D.K[k]&&r.KJ[k]===D.KJ[k])&&!(D.truth==='root'&&!D.cOK);if(!same){D.K=r.K;D.KJ=r.KJ;touch('coef');D.repl=true}if(r.pages){D.pages=clonePages(r.pages);D.A=r.A.slice();D.rOK=true;D.p=0}g=effDeg(r.K,r.KJ);D.t=g}
-  if(r.view)D.cfgView=r.view;
-  const nv=r.view?Object.keys(r.view).length:0;
-  edStatus('Configurazione acquisita'+(g===null?'':g?`: grado ${g}`:': funzione costante')+(nv?`${g===null?':':','} ${nv} parametri di visualizzazione`:'')+r.note+'. Premi Conferma per applicarla.');
-  $('ed-info').textContent='Grado effettivo (bozza): '+effDeg(D.K,D.KJ)+' (max 8)';return true}
- catch(e){if(!(e instanceof ParseErr))throw e;edStatus(e.message+(e.pos==null?'':` (posizione ${e.pos+1})`),true);if(e.pos!=null){ta.focus();ta.setSelectionRange(e.pos,Math.min(e.pos+1,ta.value.length))}return false}}
-/* controlli comuni a Esporta JSON e Condividi: acquisisce il testo in bozza, porta in forma normale, rifiuta la funzione nulla */
-function draftCfg(what){const D=DR;if(D.mode==='text'&&D.txtEdit&&!doParse())return null;
- if(D.truth==='root'&&!D.cOK){if(zeroA(D.A)){edStatus(what+' non disponibile: il coefficiente K deve essere diverso da zero.',true);return null}[D.K,D.KJ]=expandPages(D.pages,D.A);D.cOK=true}
- if(isZeroF(D.K,D.KJ)){edStatus(what+' non disponibile: la funzione è nulla.',true);return null}
- return D}
 async function exportCfg(){const D=draftCfg('Esporta');if(!D)return;
  const f={formula:polyText(D.K,D.KJ),coeffs:D.K.map((v,k)=>[v,D.KJ[k]])};if(D.rOK&&D.pages.length&&effDeg(D.K,D.KJ)>=1){f.ap=D.A.slice();f.roots=D.pages.map(q=>({a:q.a,m:q.m}))};
  const txt=JS_({app:'polinomi-fz',version:APPV,f,view:Object.assign(viewState(),D.cfgView||{})});
@@ -321,7 +242,7 @@ async function shareView(){const D=draftCfg('Condividi');if(!D)return;
 /* 2.9: copia negli appunti con ripiego execCommand (serve in contesti non sicuri, dove navigator.clipboard manca) */
 async function copyTxt(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
  try{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0;pointer-events:none';document.body.appendChild(a);a.focus({preventScroll:true});a.select();a.setSelectionRange(0,t.length);const ok=document.execCommand('copy');a.remove();return !!ok}catch(e){return false}}
-async function shareTop(){if(DR)return shareView();const o={app:'polinomi-fz',version:APPV,f:{coeffs:state.poly.K.map((v,k)=>[v,state.poly.KJ[k]])},view:sig(viewState())},url=(location.protocol==='file:'?SHARE_BASE:location.href.split('#')[0])+'#v='+b64u(JSON.stringify(o)),m=$('lkmsg');let t;
+async function shareTop(){if(draft())return shareView();const o={app:'polinomi-fz',version:APPV,f:{coeffs:state.poly.K.map((v,k)=>[v,state.poly.KJ[k]])},view:sig(viewState())},url=(location.protocol==='file:'?SHARE_BASE:location.href.split('#')[0])+'#v='+b64u(JSON.stringify(o)),m=$('lkmsg');let t;
  if(await copyTxt(url))t=`Link copiato negli appunti (${url.length} caratteri).`;else t='Appunti non disponibili, copia il link: '+url;m.textContent=t;m.className='ed-msg';m.hidden=false;m.onclick=()=>{m.hidden=true}}
 $('shr').onclick=shareTop;
 /* apertura da link: applica f(z) e vista senza passare dalla bozza (come una conferma, senza Undo) */
@@ -332,66 +253,8 @@ function loadHash(){const m=/^#v=([A-Za-z0-9_-]+)$/.exec(location.hash);if(!m)re
   if(r.view)applyView(r.view,!!r.K);else if(r.K)autoView();
   if(r.note)show('Link caricato'+r.note+'.')}
  catch(e){show('Link non valido: '+(e instanceof ParseErr?e.message:'dati non decodificabili ('+e.message+')')+'. Mostrata la vista predefinita.',true)}}
-const newDraft=()=>({mode:'coef',tf:'n',A:getAnalysis().lead.slice(),K:state.poly.K.slice(),KJ:state.poly.KJ.slice(),pages:clonePages(getFact()),t:effDeg(state.poly.K,state.poly.KJ),p:0,truth:'coef',cOK:true,rOK:true,solved:null,dirty:false,repl:false,cfgView:null,text:'',txtEdit:false});
-function openEd(){delClose();moveCancel();DR=newDraft();closeArm=0;pickMode=false;$('pickbar').hidden=true;$('coeffs-panel').classList.add('open');edRender();histUI()}
-function closeEd(){DR=null;$('coeffs-panel').classList.remove('open');histUI()}
-$('ed-mode').onchange=e=>{const D=DR,w=e.target.value,rv=()=>{e.target.value=D.mode};if(w===D.mode)return;
- if(D.mode==='text'&&D.txtEdit&&!doParse()){rv();return}
- if(w==='root'){if(D.truth==='coef'&&effDeg(D.K,D.KJ)<1){rv();edStatus('Forma a radici non disponibile per una funzione costante o nulla: non ha radici da elencare.',true);return}
-  if(!D.rOK){const raw=rtsC(coList(D.K,D.KJ));D.solved=raw;D.pages=groupRoots(raw,D.K,D.KJ);D.A=leadOf(D.K,D.KJ);D.rOK=true;D.p=0}}
- else if(!D.cOK){if(zeroA(D.A)){rv();edStatus('Forma normale non disponibile: il coefficiente K deve essere diverso da zero.',true);return}
-  [D.K,D.KJ]=expandPages(D.pages,D.A);D.cOK=true}
- D.mode=w;if(w==='text'){D.text=txtOf(D);D.txtEdit=false}edRender()};
-/* 2.5: scheda TXT, radio forma normale (predefinita) / fattorizzata completa */
-document.querySelectorAll('input[name="ed-tf"]').forEach(r=>r.onchange=()=>{const D=DR;if(!D||!r.checked)return;const back=()=>document.querySelectorAll('input[name="ed-tf"]').forEach(x=>x.checked=x.value===D.tf);
- if(D.txtEdit&&!doParse()){back();return}D.tf=r.value;D.text=txtOf(D);D.txtEdit=false;edRender()});
-document.querySelectorAll('#ed-seg button').forEach(b=>b.onclick=()=>{const m=$('ed-mode');m.value=b.dataset.m;m.onchange({target:m});if(DR)edRender()});
-$('ed-sel').onchange=e=>{const D=DR;if(D.mode==='root')D.p=+e.target.value;else D.t=+e.target.value;edRender()};
-const go=d=>{const D=DR;if(D.mode==='root')D.p=Math.max(0,Math.min(D.pages.length-1,D.p+d));else D.t=Math.max(0,Math.min(8,D.t-d));edRender()};
-$('ed-prev').onclick=()=>go(-1);$('ed-next').onclick=()=>go(1);
-$('ed-zero').onclick=()=>{const D=DR;D.K[D.t]=0;D.KJ[D.t]=0;touch('coef');edRender()};
-$('ed-m').onchange=e=>{DR.pages[DR.p].m=+e.target.value;rUp()};
-$('ed-del').onclick=()=>{const D=DR,q=D.pages[D.p];if(q.m>1)q.m--;else if(D.pages.length>1){D.pages.splice(D.p,1);D.p=Math.min(D.p,D.pages.length-1)}else return;touch('root');edRender()};
-const FR=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0],[0,2],[0,-2],[3,0],[-3,0]];
-$('ed-add').onclick=()=>{const D=DR;if(degR(D)>=8)return;const c=FR.find(c=>!D.pages.some(q=>q.a[0]===c[0]&&q.a[1]===c[1]))||[0,0];D.pages.push({a:c.slice(),m:1});D.p=D.pages.length-1;touch('root');edRender()};
-/* aggiunge la radice z: se esiste già una pagina con la stessa radice ne aumenta la molteplicità; rispetta il grado residuo */
-function addAt(z){const D=DR;if(degR(D)>=8)return'Grado massimo (8) raggiunto: nessuna radice aggiunta.';const j=D.pages.findIndex(q=>q.a[0]===z[0]&&q.a[1]===z[1]);let n='';
- if(j>=0){D.pages[j].m++;D.p=j;n=`Radice già presente: molteplicità portata a ${D.pages[j].m}.`}else{D.pages.push({a:z.slice(),m:1});D.p=D.pages.length-1}touch('root');return n}
-$('ed-conj').onclick=()=>{const a=DR.pages[DR.p].a;edRender(addAt([a[0],-a[1]]))};
-$('ed-opp').onclick=()=>{const a=DR.pages[DR.p].a;edRender(addAt([-a[0],-a[1]]))};
-PRE.forEach((x,j)=>{const b=document.createElement('button');b.textContent=x[0];b.title=TIP[j];b.onclick=()=>{const D=DR,[,v,R2,L2,rt]=x;D.K=Array(9).fill(0);D.KJ=Array(9).fill(0);v.forEach((c,i)=>D.K[4-i]=c);
- D.pages=rt.map(([a,m])=>({a:a.slice(),m}));D.A=[1,0];D.solved=flatten(D.pages);D.truth='coef';D.cOK=D.rOK=true;D.dirty=true;D.repl=true;D.cfgView=null;D.t=effDeg(D.K,D.KJ);D.p=0;closeArm=0;D.txtEdit=false;D.text=txtOf(D);edRender()};$('ed-ex').appendChild(b)});
-/* conferma: applica la bozza e aggiorna stato, cache e tutte le viste */
-function applyDraft(){const D=DR;if(!D)return;if(D.mode==='text'&&D.txtEdit&&!doParse())return;if(issue())return;if(!D.dirty&&!D.cfgView){closeEd();drawSurf();return}
- const cv=D.cfgView,fchg=D.dirty,pre=snapState();let ao=false;
- if(fchg){let pg;if(D.truth==='root'){if(!D.cOK){[D.K,D.KJ]=expandPages(D.pages,D.A);D.cOK=true}pg=D.pages}else pg=D.rOK?D.pages:null;
-  setPoly({K:D.K,KJ:D.KJ},{history:false,source:'legacy:draft',seed:pg?{groups:clonePages(pg),lead:D.A.slice()}:null});
-  /* 2.5: cambia solo K (K = λ·K precedente): la vista resta ferma, niente auto-range né auto-scala */
-  ao=!cv&&scalarMult(pre.K,pre.KJ,state.poly.K,state.poly.KJ);if(ao){SB.yHold();AHOLD=true}}
- closeEd();if(fchg){syncHf();fzText();analyze();if(D.repl&&!ao)SB.reset()}
- if(cv)applyView(cv,fchg);else if(ao)applyHold();else if(fchg)autoView();else drawSurf();histPush(pre,cv)}
 /* 2.5: ricostruisce mesh e grafici con la nuova f(z) senza toccare finestra, centro, zoom, quota, offset; la scala verticale (mmax) e quella del grafico di sezione restano quelle di prima, così la variazione di pendenza è visibile. Alla prossima ricostruzione per altri motivi (R, dominio, centro…) la scala torna a seguire i dati. */
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
-$('ed-ok').onclick=applyDraft;
-/* ---- Undo/Redo a 1 livello: l’ultima conferma di f(z). Si salvano f (coefficienti e radici) e solo i parametri di vista che la conferma ha cambiato (R, quota, offset, ...), non la fotocamera.
-   HU = stato che Undo ripristina; HR = stato che Redo ripristina. Ogni passo salva lo stato corrente nell’altro slot: Undo/Redo si possono alternare per confrontare prima e dopo.
-   Una nuova conferma sostituisce HU e azzera HR; trascinare una radice sul piano azzera HR. ---- */
-let HU=null,HR=null;
-const snapState=()=>({K:state.poly.K.slice(),KJ:state.poly.KJ.slice(),A:getAnalysis().lead.slice(),pages:getAnalysis().groups?clonePages(getAnalysis().groups):null,view:JSON.parse(JSON.stringify(viewState()))});
-const sameF=(a,b)=>a.K.every((v,k)=>v===b.K[k]&&a.KJ[k]===b.KJ[k])&&JSON.stringify(a.pages)===JSON.stringify(b.pages);
-function histUI(){const bu=$('fz-undo'),br=$('fz-redo'),off=!!DR||pickMode||delMode||moveMode;bu.hidden=!HU;br.hidden=!HR;bu.disabled=br.disabled=off}
-function histPush(pre,cv){const post=snapState(),keys=Object.keys(post.view).filter(k=>JSON.stringify(post.view[k])!==JSON.stringify(pre.view[k])&&(k!=='camera'||(cv&&cv.camera)));
- if(sameF(pre,post)&&!keys.length)return;pre.keys=keys;HU=pre;HR=null;histUI()}
-function histRestore(st){const cur=snapState(),fch=!sameF(cur,st),o=normView(Object.fromEntries(st.keys.map(k=>[k,st.view[k]]))),ao=fch&&scalarMult(cur.K,cur.KJ,st.K,st.KJ);
- if(fch){if(ao){SB.yHold();AHOLD=true}setPoly({K:st.K,KJ:st.KJ},{history:false,source:'legacy:hist',seed:st.pages?{groups:clonePages(st.pages),lead:st.A?st.A.slice():null}:null});syncHf();fzText();analyze()}
- /* 2.5: per le modifiche del solo K la vista non salta e non torna a un'inquadratura precedente */
- if(ao){try{HOLDV=true;build()}finally{HOLDV=false;AHOLD=false}}
- applyView(o,fch&&!ao);cur.keys=st.keys;return cur}
-function histStep(dir){if(DR||pickMode||delMode||moveMode||RD.on)return false;const st=dir<0?HU:HR;if(!st)return false;const cur=histRestore(st);if(dir<0){HU=null;HR=cur}else{HR=null;HU=cur}histUI();return true}
-$('fz-undo').onclick=()=>histStep(-1);$('fz-redo').onclick=()=>histStep(1);
-document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase(),dir=k==='z'?(e.shiftKey?1:-1):k==='y'&&!e.shiftKey?1:0;if(!dir)return;
- const t=e.target,tg=t&&t.tagName;if(tg==='TEXTAREA'||tg==='SELECT'||(t&&t.isContentEditable)||(tg==='INPUT'&&!['range','checkbox','radio','button'].includes(t.type)))return;
- if(histStep(dir))e.preventDefault()});
 /* scelta di una radice sul piano di Gauss (2.2): tocco/clic = posizione candidata (croce rossa con cerchio tratteggiato), trascinabile; «Conferma» aggiunge, «Annulla» esce.
    Dal piano (nessuna bozza aperta) tutto resta nella vista del piano: la radice si aggiunge con addAt() su una bozza temporanea e si applica con applyDraft(), senza mai aprire il pannello f(z).
    Dal pulsante dell'editor (bozza già aperta) il pannello, nascosto durante la scelta, torna com'era. */
@@ -422,16 +285,14 @@ function startPick(own){const w=$('w3');PKS.own=!!own;PKS.cand=null;PKS.drag=PKS
 /* esce dalla scelta senza toccare f(z); se partiva dall'editor ne ripristina il pannello, altrimenti non apre nulla */
 function pkClose(){pickMode=false;PKS.cand=null;PKS.drag=PKS.tap=PKS.pend=null;clearTimeout(PKS.timer);$('pickbar').hidden=true;pc.style.cursor='';drawPlan()}
 function pkBack(note,force){$('coeffs-panel').classList.add('open');$('w3').scrollIntoView({block:'nearest',behavior:'smooth'});edRender(note,force);drawSurf()}
-function pkCancel(){if(!pickMode)return;const own=PKS.own;pkClose();if(!own&&DR)pkBack()}
+function pkCancel(){if(!pickMode)return;const own=PKS.own;pkClose();if(!own&&draft())pkBack()}
 function pkOk(){const c=PKS.cand;if(!pickMode||!c)return;const own=PKS.own,z=c.slice();pkClose();
- if(own){DR=newDraft();addAt(z);applyDraft();return}
- const D=DR;if(!D)return;if(D.mode!=='root'){const m=$('ed-mode');m.value='root';m.onchange({target:m})}
+ if(own){begin();addAt(z);applyDraft();return}
+ const D=draft();if(!D)return;if(D.mode!=='root'){const m=$('ed-mode');m.value='root';m.onchange({target:m})}
  if(D.mode!=='root'){pkBack('Forma a radici non disponibile: radice non aggiunta.',true);return}
  pkBack(addAt(z))}
-$('ed-pick').onclick=()=>{const D=DR;if(!D||D.mode!=='root'||degR(D)>=8)return;startPick(false)};$('pickok').onclick=pkOk;$('pickx').onclick=pkCancel;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pickMode){pkCancel();return}
- if(!DR||!$('coeffs-panel').classList.contains('open')||DR.mode!=='root'||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
- const t=e.target,tg=t&&t.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA'||(t&&t.isContentEditable))return;e.preventDefault();go(e.key==='ArrowRight'?1:-1)});
+$('pickok').onclick=pkOk;$('pickx').onclick=pkCancel;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pickMode)pkCancel()});
 
 
 /* ---- «Attiva la spunta» nel box Punto scelto: attiva i bacini di Newton ---- */
@@ -491,12 +352,12 @@ use('plane').addOverlay(function(){if(!pickMode||!PKS.cand)return;const w=pc.wid
  pg.strokeStyle='#000';pg.lineWidth=W+2*u;pg.beginPath();pg.moveTo(x-L-u,y);pg.lineTo(x+L+u,y);pg.moveTo(x,y-L-u);pg.lineTo(x,y+L+u);pg.stroke();
  pg.strokeStyle='#ff1f1f';pg.lineWidth=W;pg.beginPath();pg.moveTo(x-L,y);pg.lineTo(x+L,y);pg.moveTo(x,y-L);pg.lineTo(x,y+L);pg.stroke();pg.restore()});
 /* «Radice dal piano» (2.2): vincoli invariati (grado totale < 8, nessuna scelta già in corso). Tutta l'operazione resta sul piano di Gauss: se non c'è una bozza di f(z) aperta non si apre né si crea alcun pannello. */
-const pickState=()=>{if(pickMode)return'Scelta della radice già in corso';let S;if(DR)S=DR.mode==='root'||DR.truth==='root'?degR(DR):effDeg(DR.K,DR.KJ);else S=effDeg(state.poly.K,state.poly.KJ);
+const pickState=()=>{if(pickMode)return'Scelta della radice già in corso';let S;const DR=draft();if(DR)S=DR.mode==='root'||DR.truth==='root'?degR(DR):effDeg(DR.K,DR.KJ);else S=effDeg(state.poly.K,state.poly.KJ);
  if(S>=8)return'Grado massimo (8) raggiunto: non si possono aggiungere radici';if(S<1&&!(DR&&DR.mode==='root'))return'Funzione costante: non ha radici da elencare';return''};
 {const sp=syncPl;syncPl=function(){sp();$('pl-mv').disabled=!getAnalysis().roots.length;
  const why=pickState(),b=$('pl-pick');b.disabled=!!why;
- b.title=why||(DR&&DR.mode==='root'?'Sceglie la nuova radice cliccando sul piano di Gauss':'Apre l’editor f(z) in «Forma a radici» e sceglie la nuova radice cliccando sul piano di Gauss')}}
-$('pl-pick').onclick=()=>{if(pickState())return;delClose();moveCancel();$('plan-panel').classList.remove('open');startPick(!DR)};
+ b.title=why||(draft()&&draft().mode==='root'?'Sceglie la nuova radice cliccando sul piano di Gauss':'Apre l’editor f(z) in «Forma a radici» e sceglie la nuova radice cliccando sul piano di Gauss')}}
+$('pl-pick').onclick=()=>{if(pickState())return;delClose();moveCancel();$('plan-panel').classList.remove('open');startPick(!draft())};
 $('pl-mv').onclick=()=>{delClose();$('plan-panel').classList.remove('open');setMove(true)};
 $('movex').onclick=()=>moveCancel();$('moveok').onclick=()=>moveConfirm();
 /* ===== 2.4: Modalità cancellazione radice (piano di Gauss) =====
@@ -509,18 +370,18 @@ const DEL={sel:null,tap:null,
  tDown(e){if(!delMode)return;DEL.tap=TP.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;clearTimeout(tLP)},
  tMove(e){const t=DEL.tap;if(delMode&&t&&t.id===e.pointerId&&Math.hypot(e.clientX-t.x,e.clientY-t.y)>10)DEL.tap=null},
  tUp(e){if(!delMode)return;const t=DEL.tap;DEL.tap=null;if(t&&t.id===e.pointerId&&e.type==='pointerup'&&TP.size===1)DEL.select(rootAt(e,28))}};
-const delWhy=()=>DR?'Chiudi prima l’editor f(z): ha una bozza aperta':getAnalysis().roots.length<2?'Resta una sola radice: non si può cancellare. Puoi spostarla, oppure aggiungerne una nuova e poi cancellare quella che non serve più':pickMode?'Scelta di una radice in corso':'';
+const delWhy=()=>draft()?'Chiudi prima l’editor f(z): ha una bozza aperta':getAnalysis().roots.length<2?'Resta una sola radice: non si può cancellare. Puoi spostarla, oppure aggiungerne una nuova e poi cancellare quella che non serve più':pickMode?'Scelta di una radice in corso':'';
 function delUI(){const s=DEL.sel;$('delmsg').textContent=s?'Confermi la cancellazione della radice in '+cplx(s.z[0],s.z[1])+'?':'Seleziona una radice da cancellare';$('delok').disabled=!s}
 function delStart(){if(delWhy())return;moveCancel();DEL.sel=null;DEL.tap=null;delMode=true;delUI();$('delbar').hidden=false;$('plan-panel').classList.remove('open');$('plan').scrollIntoView({block:'center',behavior:'smooth'});histUI();drawPlan()}
 function delClose(){const was=delMode;delMode=false;DEL.sel=null;DEL.tap=null;$('delbar').hidden=true;if(was){pc.style.cursor='';histUI();drawPlan()}}
 function delOk(){const s=DEL.sel;if(!delMode||!s)return;const F=getFact(),q0=F&&F[s.p];
- if(DR||getAnalysis().roots.length<2||!q0||q0.a[0]!==s.z[0]||q0.a[1]!==s.z[1]){delClose();return}
- delClose();DR=newDraft();const D=DR,p=s.p,q=D.pages[p];
+ if(draft()||getAnalysis().roots.length<2||!q0||q0.a[0]!==s.z[0]||q0.a[1]!==s.z[1]){delClose();return}
+ delClose();const D=begin(),p=s.p,q=D.pages[p];
  if(q.m>1)q.m--;else D.pages.splice(p,1);
  touch('root');applyDraft()}
 $('pl-del').onclick=delStart;$('delok').onclick=delOk;$('delx').onclick=delClose;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&delMode)delClose()});
-{const sp=syncPl;syncPl=function(){sp();const w=delWhy(),b=$('pl-del'),n=$('pl-delnote');b.disabled=!!w;b.title=w||'Seleziona sul piano una radice da cancellare';const lastOnly=!DR&&getAnalysis().roots.length<2&&!pickMode;n.hidden=!lastOnly;n.textContent=lastOnly?'Resta una sola radice: non si può cancellare, ma si può spostare o si può aggiungerne una nuova e poi cancellare quella che non serve più.':''}}
+{const sp=syncPl;syncPl=function(){sp();const w=delWhy(),b=$('pl-del'),n=$('pl-delnote');b.disabled=!!w;b.title=w||'Seleziona sul piano una radice da cancellare';const lastOnly=!draft()&&getAnalysis().roots.length<2&&!pickMode;n.hidden=!lastOnly;n.textContent=lastOnly?'Resta una sola radice: non si può cancellare, ma si può spostare o si può aggiungerne una nuova e poi cancellare quella che non serve più.':''}}
 use('plane').addOverlay(function(){const s=DEL.sel;if(!delMode||!s)return;const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/(2*state.pl.vs),x=w/2+(s.z[0]-state.pl.vcx)*pp,y=h/2-(s.z[1]-state.pl.vcy)*pp,L=11*u,W=3*u;
  pg.save();pg.lineCap='butt';pg.strokeStyle='#000';pg.lineWidth=W+2.4*u;pg.beginPath();pg.moveTo(x-L-u,y-L-u);pg.lineTo(x+L+u,y+L+u);pg.moveTo(x+L+u,y-L-u);pg.lineTo(x-L-u,y+L+u);pg.stroke();
  pg.strokeStyle='#1f6bff';pg.lineWidth=W;pg.beginPath();pg.moveTo(x-L,y-L);pg.lineTo(x+L,y+L);pg.moveTo(x+L,y-L);pg.lineTo(x-L,y+L);pg.stroke();pg.restore()});
@@ -606,8 +467,6 @@ $('gl').onchange=e=>{const v=e.target.value;$('mn').classList.toggle('r3',v==='3
 
 /* Gestione apertura/chiusura pannelli flottanti 3D */
 
-$('toggle-coeffs').onclick=()=>{ if(pickMode)return; if($('coeffs-panel').classList.contains('open')){$('close-coeffs').click();return} openEd(); $('surf-panel').classList.remove('open'); drawSurf(); };
-$('close-coeffs').onclick=()=>{ const D=DR; if(D&&(D.dirty||D.txtEdit||D.cfgView)&&!closeArm){closeArm=1;edStatus('Modifiche non confermate: premi ✕ di nuovo per scartarle, oppure Conferma.',true);return} closeEd(); drawSurf(); };
 
 const setP=e=>{if(state.pl.mode!=='new')return;state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();probeUpdate()};
 const setPT=e=>{state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();pdot=true;probeUpdate();chip()};
@@ -674,8 +533,6 @@ PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf(
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
 /* 2.5: etichetta f(z) = apre/chiude il pannello; formula = alterna forma normale e fattorizzata (anche a pannello chiuso) */
-$('fz').addEventListener('click',e=>{if(e.target.closest('#fzo'))$('toggle-coeffs').click();else if(e.target.closest('#fzf'))toggleFZF()});
-$('fz').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.id==='fzf'){e.preventDefault();toggleFZF()}});
 $('p-pp').onchange=e=>{const o=$('pp');o.value=e.target.value;o.dispatchEvent(new Event('change',{bubbles:true}));syncPl()};
 /* ---- 2.3: qualità grafica 3D (facoltativa, spenta di default; nessun effetto sui calcoli) ---- */
 

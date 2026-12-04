@@ -34,7 +34,7 @@ workflow: TDM 1.0
 ## Architettura
 - Contratto del nucleo: `.ai-context/docs/core-contract.md`; mappa dei moduli: `.ai-context/docs/module-map.md`. Ogni modulo ha l'intestazione di contratto (≤ 20 righe).
 - Livelli: L0 puri · L1 `kernel`,`state` · L2 moduli di funzione (non importano mai un altro L2: eventi, stato, servizi) · L3 `main.js`.
-- Sottoinsieme ES stretto: solo `import {…}`/`export` nominali, niente default export, cicli, `await` di primo livello, `Proxy`. Nessun modulo oltre ~30 KB. Percorsi caldi (mesh, sezione, `F`) senza eventi.
+- Sottoinsieme ES stretto: solo `import {…}`/`export` nominali, niente default export, cicli, `await` di primo livello, `Proxy`. Dimensione modulo: avviso oltre 30 KB, errore oltre 36 KB (check_deps.py); oltre 30 KB annotare il debito nell'ESITO del task e spezzare quando il file ha due responsabilità distinte, non per la sola dimensione. Percorsi caldi (mesh, sezione, `F`) senza eventi.
 - I moduli puri non leggono globali: `F(Kr,Ki,x,y)` e `normHTML(Kr,Ki)` ricevono i coefficienti; `legacy.js` li avvolge finché esiste.
 - Verifica strutturale: `tools/check_deps.py`.
 

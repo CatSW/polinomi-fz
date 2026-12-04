@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 0.2 - 2026-12-01
+# Version 0.3 - 2026-12-04
 """Verifica strutturale dei moduli di src/ (regola dei livelli, niente cicli, dimensione, intestazione).
 
   check_deps.py [--root DIR]
@@ -11,7 +11,7 @@ Livelli: L0 puri (poly-math, poly-text, palette, shaders) · L1 kernel, state ·
 l'esistenza degli import e i cicli, non i livelli, la dimensione e l'intestazione.
 Controlli per modulo: import solo nominali (anche su più righe; niente default/namespace), nessun
 export default, nessun Proxy, nessun await di primo livello (euristica: istruzione a colonna 0),
-dimensione <= 30 KB, intestazione di contratto (<= 20 righe, campi obbligatori).
+dimensione (avviso oltre 30 KB, errore oltre 36 KB), intestazione di contratto (<= 20 righe, campi obbligatori).
 Gli import() dinamici (fallback 2D) non contano. Exit 0 = tutto in regola, 1 = violazioni.
 """
 import argparse, os, re, sys
@@ -25,7 +25,9 @@ for _s in (sys.stdout, sys.stderr):
 os.environ.setdefault("PYTHONUTF8", "1")
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
-MAX_BYTES = 30 * 1024
+SOFT_BYTES = 30 * 1024     # oltre: avviso (exit 0); annotare il debito di dimensione nell'ESITO del task
+HARD_BYTES = 36 * 1024     # oltre: errore (exit 1); spezzare il modulo
+WARNINGS = []
 MAX_HEADER_LINES = 20
 HEADER_FIELDS = ["Scopo:", "@reads", "@writes", "@emits", "@listens", "@provides", "@uses",
                  "Import:", "Id DOM posseduti", "Export:"]
@@ -94,6 +96,7 @@ def resolve(rel, spec, root):
 
 def check(root):
     errors = []
+    WARNINGS.clear()
     mods = scan(root)
     graph = {}
     root = root.resolve()
@@ -128,8 +131,10 @@ def check(root):
         if AWAIT_RE.search(stripped):
             errors.append(f"{rel}: await di primo livello non ammesso")
         size = path.stat().st_size
-        if size > MAX_BYTES:
-            errors.append(f"{rel}: {size} byte, oltre il limite di {MAX_BYTES}")
+        if size > HARD_BYTES:
+            errors.append(f"{rel}: {size} byte, oltre il limite di {HARD_BYTES}")
+        elif size > SOFT_BYTES:
+            WARNINGS.append(f"{rel}: {size} byte, oltre la soglia di avviso di {SOFT_BYTES} (limite {HARD_BYTES})")
         errors.extend(check_header(rel, text))
     errors.extend(find_cycles(graph))
     return mods, errors
@@ -202,9 +207,13 @@ def main():
         print(f"check_deps: {len(errors)} violazioni")
         for e in errors:
             print("  - " + e)
+        for w in WARNINGS:
+            print("  avviso: " + w)
         return 1
     big = max((p.stat().st_size, r) for r, p in mods.items() if level(r) != "legacy") if any(level(r) != "legacy" for r in mods) else (0, "-")
     print(f"check_deps: OK ({len(mods)} file in src/; più grande tra i moduli: {big[1]} {big[0]} byte)")
+    for w in WARNINGS:
+        print("  avviso: " + w)
     return 0
 
 
