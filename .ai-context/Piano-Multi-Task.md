@@ -441,7 +441,8 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-</next_task>
+
+<next_task>
 ### T4.3 - S9 persist (R3)
 - **Rischio**: R3
 - **Obiettivo**: Estrarre `persist/persist.js` con registro delle fette; aggiungere `data/presets.json` e `data/view-config.schema.json` (formato 2.9 congelato). Round-trip JSON e `#v=` identici ai golden; file 2.x caricabili.
@@ -472,7 +473,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ### T4.4 - S10 layout (R2)
 - **Rischio**: R2
 - **Obiettivo**: Estrarre `layout/layout.js` e `css/mobile.css` (fullscreen, 50/50, pannelli flottanti, toolbar mobile, scroll lock). Golden di layout e e2e mobile verdi.
