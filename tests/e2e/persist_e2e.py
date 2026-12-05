@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
-# persist_e2e.py 1.0.0 — parità della persistenza (T4.3) tra app modulare e baseline 2.9.
+# persist_e2e.py 1.1.0 — parità della persistenza (T4.3, T4.5) tra app modulare e baseline 2.9.
 # Per ogni link #v=: messaggio di caricamento (lkmsg), link «Condividi» a pannello chiuso ed export JSON
 # a pannello aperto devono essere identici tra baseline e app modulare. Nessun valore assunto a priori.
+# T4.5: i casi «ord-*» sono sensibili all'ORDINE di applicazione delle fette di vista (Newton/R/quota/piano/sezione): se le fasi si scambiano, l'export differisce.
 import base64, http.server, json, re, socketserver, sys, threading
 from pathlib import Path
 
@@ -35,6 +36,13 @@ CASES = {
     'versione-3.0': {'version': '3.0', 'f': {'coeffs': [[1, 0]]}},
     'app-errata': {'app': 'altro', 'f': {'coeffs': [[1, 0]]}},
     'senza-sezioni': {'version': '2.9'},
+    'ord-newton-R-piano': {'app': 'polinomi-fz', 'version': '2.9', 'f': {'coeffs': [[-1, 0], [0, 0], [0, 0], [1, 0]]},
+                           'view': {'R': 5, 'newton': {'on': True, 'iterations': 40}, 'plan': {'cx': 0.5, 'cy': -0.3, 'scale': 3}, 'probe': [0.6, 0.2],
+                                    'sectionView': {'mode': 'range', 'center': 0.2, 'halfWidth': 1.5}}},
+    'ord-quota-oltre-R': {'app': 'polinomi-fz', 'version': '2.9', 'f': Z2M1, 'view': {'R': 0.5, 'level': 3.0, 'offset': -0.2, 'height': 0.8}},
+    'ord-polare-meta-centro': {'app': 'polinomi-fz', 'version': '2.9', 'f': Z2M1, 'view': {'R': 100, 'domain': 'polar', 'halfPlane': True, 'center3D': {'re': 0.5, 'im': 0.3}, 'camera': {'yaw': 1, 'pitch': 0.3, 'zoom': 2}}},
+    'ord-sezione-radici': {'app': 'polinomi-fz', 'version': '2.9', 'f': Z2M1, 'view': {'R': 3, 'sectionVisible': True, 'section': {'mode': 'A', 'offset': 0.4, 'angleDeg': 15, 'points': [{'root': 0, 're': -1, 'im': 0}, {'root': 1, 're': 1, 'im': 0}]}, 'sectionView': {'mode': 'roots'}, 'plan': {'cx': 0, 'cy': 0, 'scale': 2}}},
+    'ord-f-nuova-senza-vista': {'app': 'polinomi-fz', 'version': '2.9', 'f': {'coeffs': [[1, 0], [0, 0], [0, 0], [0, 0], [1, 0]]}},
     'json-rotto': '{"f":',
     'base64-rotto': None,
 }

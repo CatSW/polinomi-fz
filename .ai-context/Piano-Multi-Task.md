@@ -510,7 +510,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-<next_task>
+
 ### T4.5 - S10b Fette di persistenza per modulo (R3)
 - **Rischio**: R3 — `applyView` pilota il DOM con eventi sintetici e l'ordine di applicazione è rilevante; nessun golden lo copre.
 - **Obiettivo**: Togliere dal legacy `viewState`/`applyView` e le fette transitorie `f` e `view` (registrate da `legacy.js` in T4.3): ogni modulo (`surface3d`, `plane`, `section`, `layout`, `editor`) registra la propria fetta con `registerPersist`. Il JSON e il link `#v=` restano identici a quelli della 2.9.
@@ -544,9 +544,9 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-</next_task>
-## M5 - Chiusura
 
+## M5 - Chiusura
+<next_task>
 ### T5.1 - S11 Rimozione del legacy e chiusura (R2)
 - **Rischio**: R2 (presuppone T4.5: senza di esso nel legacy resta la persistenza)
 - **Obiettivo**: Rimuovere `src/legacy.js`, completare lint, standalone finale, documentazione, README/Guida, CHANGELOG 3.0, impostare `APPV = 3.0`. `check_deps.py` verde; 2.9 e 3.0 equivalenti sui golden; piano e governance allineati.
@@ -594,7 +594,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 - **Extra Startup Files**:
   - .ai-context/docs/core-contract.md
   - .ai-context/docs/module-map.md
-
+</next_task>
 ---
 
 ### T5.2 Fix bug scoperti

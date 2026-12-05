@@ -5,14 +5,15 @@
  * @reads: poly.K, poly.KJ, poly.version, getAnalysis()  @writes: poly.* (solo setPoly), ui.draftOpen (patch)
  * @emits: nessuno (patch emette view:changed)  @listens: nessuno (DOM e tastiera)
  * @provides: editor {isOpen, stageRoot, reopen}  @uses: nessuno
+ * Persistenza (T4.5): registra la fetta «f» (get: {formula, coeffs, ap?, roots?}; set({K,KJ}) = setPoly + syncHf + riga f(z) + analisi + reset della sezione).
  * Import: ../core/kernel.js ($, provide), ../core/state.js (state, setPoly, getAnalysis, patch), ../core/poly-math.js, ../text/poly-text.js
  * Id DOM posseduti: coeffs-body, ed-*, fz, fz-undo, fz-redo, toggle-coeffs, close-coeffs (pannello e pulsanti: markup dell'entry)
  * Export: initEditor(host) -> ponte transitorio per il legacy {draft, begin, addAt, touch, degR, zeroA, isZeroF, leadOf, edRender, edStatus, applyDraft, draftCfg, fzText, histUI, snapState, histPush}
- * host (dal legacy): cP, fmt, viewState, normView, applyView, parseCfg, autoView, applyHold, buildHeld, holdY, syncHf, analyze, sbReset,
+ * host (dal legacy): cP, fmt, viewState, normView, applyView, parseCfg (questi quattro: use('persist')), autoView, applyHold, buildHeld, holdY, syncHf, analyze, sbReset,
  *   drawSurf, closeTools, endPick, startPick, pickActive, toolBusy, dragging
  * Storico: HU/HR come nella 2.9 (coefficienti, radici e parametri di vista); state.history non è usato finché S9 non unifica persist e vista.
  */
-import {$, provide} from '../core/kernel.js';
+import {$, provide, registerPersist} from '../core/kernel.js';
 import {state, setPoly, getAnalysis, patch} from '../core/state.js';
 import {effDeg, coList, rtsC, groupRoots, expandPages, scalarMult, flatten} from '../core/poly-math.js';
 import {ParseErr, parsePoly, polyText, normHTML as normHTMLk, factStr} from '../text/poly-text.js';
@@ -182,5 +183,8 @@ $('ed-pick').onclick=()=>{const D=DR;if(!D||D.mode!=='root'||degR(D)>=8)return;H
 document.addEventListener('keydown',e=>{
  if(!DR||!$('coeffs-panel').classList.contains('open')||DR.mode!=='root'||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
  const t=e.target,tg=t&&t.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA'||(t&&t.isContentEditable))return;e.preventDefault();go(e.key==='ArrowRight'?1:-1)});
+registerPersist('f',{version:2,
+ get:()=>{const K=state.poly.K,KJ=state.poly.KJ,g=getAnalysis().groups||[],f={formula:polyText(K,KJ),coeffs:K.map((v,k)=>[v,KJ[k]])};if(g.length&&effDeg(K,KJ)>=1){f.ap=getAnalysis().lead.slice();f.roots=g.map(q=>({a:q.a,m:q.m}))}return f},
+ set:o=>{setPoly({K:o.K,KJ:o.KJ},{history:false,source:'legacy:load'});H.syncHf();fzText();H.analyze();H.sbReset()}});
 provide('editor',{isOpen,stageRoot,reopen});
 return{draft:()=>DR,begin:()=>(DR=newDraft()),addAt,touch,degR,zeroA,isZeroF,leadOf,edRender,edStatus,applyDraft,draftCfg,fzText,histUI,snapState,histPush}}

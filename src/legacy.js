@@ -5,8 +5,8 @@ import {ok,hsl,PH,MK,OI} from './shared/palette.js';
 import {legacyBridge as S3} from './views/surface3d/surface3d.js';
 import {initPanel} from './views/surface3d/panel.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
-import {use,mountView,registerPersist} from './core/kernel.js';
-import {APPV,fPart,initPersist} from './persist/persist.js';
+import {use,mountView,provide,bus} from './core/kernel.js';
+import {APPV,initPersist} from './persist/persist.js';
 import {initLayout} from './layout/layout.js';
 import {legacyBridge as SB} from './views/section/section.js';
 import {legacyBridge as PB} from './views/plane/plane.js';
@@ -146,8 +146,8 @@ const hasIm=()=>state.poly.KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
 function analyze(){const v=state.poly.version;if(AV===v)return;AV=v;if(!AHOLD)SB.yForget();getAnalysis()}
 
-/* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. T4.2: gli strumenti sul piano (pick, sposta, cancella) vivono in tools/root-tools.js; qui RT = ponte transitorio. T4.3: JSON, link #v= e Condividi vivono in persist/persist.js; qui PS = ponte transitorio. */
-const ED=initEditor({cP:v=>cP(v),fmt:c=>fmt(c),viewState:()=>viewState(),normView:v=>PS.normView(v),applyView:(o,r)=>applyView(o,r),parseCfg:t=>PS.parseCfg(t),
+/* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. T4.2: gli strumenti sul piano (pick, sposta, cancella) vivono in tools/root-tools.js; qui RT = ponte transitorio. T4.3: JSON, link #v= e Condividi vivono in persist/persist.js; qui il legacy fornisce solo il ponte «legacyView» (T4.5). */
+const ED=initEditor({cP:v=>cP(v),fmt:c=>fmt(c),viewState:()=>use('persist').viewState(),normView:v=>use('persist').normView(v),applyView:(o,r)=>use('persist').applyView(o,r),parseCfg:t=>use('persist').parseCfg(t),
  autoView:()=>autoView(),applyHold:()=>applyHold(),holdY:()=>{SB.yHold();AHOLD=true},buildHeld:()=>{try{HOLDV=true;build()}finally{HOLDV=false;AHOLD=false}},
  syncHf:()=>syncHf(),analyze:()=>analyze(),sbReset:()=>SB.reset(),drawSurf:()=>drawSurf(),
  closeTools:()=>RT.closeTools(),endPick:()=>RT.endPick(),
@@ -162,36 +162,16 @@ function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();let m=0;for(const r of
  setLv((cv+S3.mmax())/2);full();setOff(calibOff())}
 /* ---- Salvataggio/caricamento JSON e link condivisibili (versione 1.1; superficie 3D WebGL dalla 1.2) ---- */
 $('rdm').textContent='Guida - Ver. '+APPV;
-const viewState=()=>({R:state.s3.R,level:state.s3.lv,height:state.s3.hs,offset:state.s3.yoff,domain:state.s3.polar?'polar':'cartesian',halfPlane:state.s3.half,aboveLevel:state.s3.upm,phasePalette:state.s3.pph,bands:state.s3.cont,logHeight:state.s3.lg,realCurves3D:state.s3.showR,autoRotate:state.s3.auto,animate:state.s3.anim,layout:$('gl').value,newton:{on:state.pl.mode==='new',iterations:state.pl.IT,basinPalette:state.pl.pbs},sectionVisible:state.sec.SECV,graphics:{smooth:state.s3.gfx.SMO,upperLight:state.s3.gfx.LU,lowerLight:state.s3.gfx.LD,softboxUpper:state.s3.gfx.SXU,softboxLower:state.s3.gfx.SXD,intensity:{spotUpper:state.s3.gfx.IU,softboxUpper:state.s3.gfx.IBU,spotLower:state.s3.gfx.ID,softboxLower:state.s3.gfx.IBD},lightMarkers:state.s3.gfx.LMK,material:['matte','gloss','wireframe'][state.s3.gfx.MAT]},camera:{yaw:state.s3.yaw,pitch:state.s3.pitch,zoom:state.s3.zoom},center3D:{re:state.s3.cx3,im:state.s3.cy3},plan:{cx:state.pl.vcx,cy:state.pl.vcy,scale:state.pl.vs},probe:state.pl.probe.slice(),section:{mode:state.sec.SM,offset:state.sec.SD,angleDeg:state.sec.STH,showRe:state.sec.SRE,showIm:state.sec.SIM,points:state.sec.SP.map(p=>({root:p.k,re:p.x,im:p.y}))},sectionView:state.sec.rzoom?{mode:'roots'}:state.sec.rx?{mode:'range',center:state.sec.rx[0],halfWidth:state.sec.rx[1]}:{mode:'auto'}});
-function applyView(o,needRebuild){const ev=(id,t)=>$(id).dispatchEvent(new Event(t,{bubbles:true})),sl=(id,v)=>{$(id).value=v;ev(id,'input')},
+/* T4.5: persistenza = fette per modulo (editor: «f»; panel, plane, section, layout: «view.*»); ordine di applicazione e codec in persist/persist.js. Il legacy tiene solo il ponte transitorio «legacyView» (controlli e funzioni che i moduli non possiedono ancora) e, a vista applicata, ridisegna. */
+{const ev=(id,t)=>$(id).dispatchEvent(new Event(t,{bubbles:true})),sl=(id,v)=>{$(id).value=v;ev(id,'input')},
  ck=(id,v)=>{if(v===undefined||$(id).checked===v)return;$(id).checked=v;ev(id,'change')},sel=(id,v)=>{if(v===undefined||$(id).value===v)return;$(id).value=v;ev(id,'change')};
- {const c3=o.center3D;if(c3){if(c3.re!==state.s3.cx3||c3.im!==state.s3.cy3){state.s3.cx3=c3.re;state.s3.cy3=state.s3.half?0:c3.im;if(!needRebuild&&o.R===undefined)build()}}else if(needRebuild){state.s3.cx3=state.s3.cy3=0}cenSync()}
- if(o.newton&&state.pl.mode==='new'){$('bn').checked=false;ev('bn','change')}
- if(o.R!==undefined){rScale(o.R>10?100:10);setRv(o.R,'v')}else if(needRebuild)rebuild();
- if(o.domain!==undefined)sel('dm',o.domain==='polar'?'1':'0');
- if(o.halfPlane!==undefined&&!$('hf').disabled)ck('hf',o.halfPlane);
- sel('up',o.aboveLevel);sel('pp',o.phasePalette);ck('c',o.bands);ck('l',o.logHeight);ck('rc',o.realCurves3D);ck('a',o.autoRotate);ck('an',o.animate);sel('gl',o.layout);
- if(o.height!==undefined){sl('h',o.height);ev('h','change')}
- if(o.newton){const n=o.newton;sl('it',n.iterations);sel('pb',n.basinPalette);ck('bn',n.on)}
- if(o.graphics){const q=o.graphics;ck('p-sm',q.smooth);ck('p-lu',q.upperLight);ck('p-ld',q.lowerLight);ck('p-bu',q.softboxUpper);ck('p-bd',q.softboxLower);ck('p-lm',q.lightMarkers);if(q.intensity)for(const[k,id]of[['spotUpper','p-lu-i'],['softboxUpper','p-bu-i'],['spotLower','p-ld-i'],['softboxLower','p-bd-i']])if(q.intensity[k]!==undefined)sl(id,q.intensity[k]);if(q.material)sel('p-mt',q.material)}
- if(o.sectionVisible!==undefined)ck('p-sc',o.sectionVisible);
- if(o.level!==undefined)setLv(o.level);
- if(o.offset!==undefined){state.s3.yoff=o.offset;$('p-off').value=state.s3.yoff;$('p-offv').textContent=state.s3.yoff.toFixed(2)}
- if(o.camera){state.s3.yaw=o.camera.yaw;state.s3.pitch=o.camera.pitch;state.s3.zoom=o.camera.zoom}
- if(o.plan){state.pl.vcx=o.plan.cx;state.pl.vcy=o.plan.cy;state.pl.vs=o.plan.scale;tw=null;state.sec.rx=null}
- if(o.sectionView){const q=o.sectionView;state.sec.rzoom=q.mode==='roots';state.sec.rx=q.mode==='range'?[q.center,q.halfWidth]:null;$('rz').style.borderColor=state.sec.rzoom?'var(--ac)':''}
- if(o.probe){state.pl.probe=o.probe.slice();state.pl.START=state.pl.probe.slice();path=[]}
- if(o.section){const q=o.section;state.sec.SM=q.mode;state.sec.SD=q.offset;state.sec.STH=q.angleDeg;state.sec.SRE=q.showRe!==false;state.sec.SIM=q.showIm!==false;$('sec-re').checked=state.sec.SRE;$('sec-im').checked=state.sec.SIM;SB.clearMsg();if(q.points)state.sec.SP=q.points.map(p=>({k:p.root!==null&&p.root<getAnalysis().roots.length?p.root:null,n:getAnalysis().roots.length,x:p.re,y:p.im}));SB.pre();SB.sync()}
- syncPl();full()}
-/* T4.3: persistenza. Fette del registro: «f» (coefficienti, radici a pagine) e «view» (viewState/applyView qui sopra, ordine di applicazione invariato); codec, Esporta, Condividi e link #v= in persist/persist.js (PS = ponte transitorio). */
-registerPersist('f',{version:2,get:()=>fPart(state.poly.K,state.poly.KJ,getAnalysis().groups||[],getAnalysis().lead,true),
- set:o=>{setPoly({K:o.K,KJ:o.KJ},{history:false,source:'legacy:load'});syncHf();fzText();analyze();SB.reset()}});
-registerPersist('view',{version:2,get:()=>viewState(),set:(o,opts)=>applyView(o,!!(opts&&opts.rebuild))});
-const PS=initPersist({draft,draftCfg,edStatus,isZeroF,autoView:()=>autoView(),
+ provide('legacyView',{ev,sl,ck,sel,rScale:m=>rScale(m),setRv:(v,s)=>setRv(v,s),setLv:v=>setLv(v),rebuild:()=>rebuild(),planViewSet:()=>{tw=null;state.sec.rx=null},clearPath:()=>{path=[]}})}
+bus.on('view:applied',()=>{syncPl();full()});
+initPersist({draft,draftCfg,edStatus,isZeroF,autoView:()=>autoView(),
  textFallback:(D,t,m)=>{const ta=$('ed-txt');ta.value=t;D.text=t;D.txtEdit=false;ta.focus();ta.select();edStatus(m)}});
-const LY=initLayout({size:()=>size(),share:()=>PS.share()});
+const LY=initLayout({size:()=>size(),share:()=>use('persist').share()});
 const toggleFS=el=>LY.toggleFS(el);
-$('ed-exp').onclick=PS.exportCfg;$('shr').onclick=()=>PS.share();
+$('ed-exp').onclick=()=>use('persist').exportCfg();$('shr').onclick=()=>use('persist').share();
 /* 2.5: ricostruisce mesh e grafici con la nuova f(z) senza toccare finestra, centro, zoom, quota, offset; la scala verticale (mmax) e quella del grafico di sezione restano quelle di prima, così la variazione di pendenza è visibile. Alla prossima ricostruzione per altri motivi (R, dominio, centro…) la scala torna a seguire i dati. */
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
 const RT=initRootTools({pc,glc,ed:ED,TP:()=>TP,lpms:()=>LPMS,cancelLP:()=>clearTimeout(tLP),dpr:()=>dpr,hz:e=>hz(e),pxu:r=>pxu(r),DQ,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
@@ -317,7 +297,7 @@ function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il
 $('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
 {const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){hv=null;SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
-PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();PS.loadHash();
+PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();use('persist').loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
 /* 2.5: etichetta f(z) = apre/chiude il pannello; formula = alterna forma normale e fattorizzata (anche a pannello chiuso) */

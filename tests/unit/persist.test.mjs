@@ -2,10 +2,11 @@
  * tests/unit/persist.test.mjs — test Node di persist/persist.js (codec, fette, applyConfig).
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Nessun DOM: normView/parseCfg ricevono optOK e vista corrente; le fette sono finte.
+ * T4.5: la vista è composta da quattro sotto-fette (view.s3/pl/sec/ui); l'ordine delle fasi è in persist-order.test.mjs.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {APPV, JS_, sig, b64u, unb64u, fPart, normView, parseCfg, initPersist} from '../../src/persist/persist.js';
+import {APPV, VIEW_KEYS, VIEW_SLICES, JS_, sig, b64u, unb64u, fPart, normView, parseCfg, initPersist} from '../../src/persist/persist.js';
 import {registerPersist, use, bus, resetKernel} from '../../src/core/kernel.js';
 import {ParseErr} from '../../src/text/poly-text.js';
 
@@ -99,7 +100,12 @@ function setup(host = {}) {
   resetKernel();
   const calls = [], events = [];
   registerPersist('f', {version: 2, get: () => fPart([-1, 0, 1, 0, 0, 0, 0, 0, 0], Array(9).fill(0), [{a: [1, 0], m: 1}, {a: [-1, 0], m: 1}], [1, 0], true), set: (o, op) => calls.push(['f', o.K.length, op])});
-  registerPersist('view', {version: 2, get: () => ({R: 1.8, level: 2}), set: (o, op) => calls.push(['view', o.R, op])});
+  /* vista finta: R e level veri, le altre chiavi segnaposto; set() registra una sola chiamata per applicazione (alla prima fase, 'centro') */
+  const parti = {'view.s3': ['R', 'level', 'height', 'offset', 'domain', 'halfPlane', 'aboveLevel', 'phasePalette', 'bands', 'logHeight', 'realCurves3D', 'autoRotate', 'animate', 'graphics', 'camera', 'center3D'],
+    'view.pl': ['newton', 'plan', 'probe'], 'view.sec': ['sectionVisible', 'section', 'sectionView'], 'view.ui': ['layout']};
+  for (const [key, chiavi] of Object.entries(parti))
+    registerPersist(key, {version: 2, get: () => Object.fromEntries(chiavi.map(k => [k, k === 'R' ? 1.8 : k === 'level' ? 2 : null])),
+      set: (o, op) => { if (key === 'view.s3' && op.phase === 'centro') calls.push(['view', o.R, {partial: op.partial, rebuild: op.rebuild}]); }});
   const H = {isZeroF: (a, b) => a.every(x => !x) && b.every(x => !x), autoView: () => calls.push(['auto']), msg: () => {}, draft: () => null, ...host};
   const off = bus.on('config:applied', p => events.push(p));
   return {PS: initPersist(H), calls, events, off};
@@ -135,7 +141,8 @@ test('exportConfig: ordine app, version, f, view; servizio persist registrato', 
   const {PS} = setup();
   const o = JSON.parse(PS.exportConfig());
   assert.deepEqual(Object.keys(o), ['app', 'version', 'f', 'view']);
-  assert.equal(o.app, 'polinomi-fz'); assert.equal(o.version, '2.9'); assert.deepEqual(o.view, {R: 1.8, level: 2});
+  assert.equal(o.app, 'polinomi-fz'); assert.equal(o.version, '2.9');
+  assert.deepEqual(Object.keys(o.view), VIEW_KEYS); assert.equal(o.view.R, 1.8); assert.equal(o.view.level, 2);
   assert.equal(typeof use('persist').exportConfig, 'function');
   assert.equal(PS.exportConfig(), use('persist').exportConfig());
 });
@@ -145,6 +152,8 @@ test('round-trip: export → applyConfig riapplica gli stessi dati', () => {
   assert.equal(PS.applyConfig(PS.exportConfig()).ok, true);
   assert.deepEqual(calls, [['f', 9, {partial: true}], ['view', 1.8, {partial: true, rebuild: true}]]);
 });
+
+test('sotto-fette di vista: le quattro attese, in ordine', () => assert.deepEqual(VIEW_SLICES, ['view.s3', 'view.pl', 'view.sec', 'view.ui']));
 
 test('fetta mancante: errore di programmazione, non silenzio', () => {
   resetKernel();

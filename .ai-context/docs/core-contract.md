@@ -68,6 +68,7 @@ Fetta o chiave sconosciuta: lancia, senza applicazioni parziali. `s3.gfx` si fon
 | `fs:changed` | `{mode}` | layout | viste (`size`), tools (es. `startPick` esce dal 50/50) |
 | `history:changed` | `{canUndo, canRedo}` | state | editor, layout |
 | `config:applied` | `{source:'json'|'hash'|'file'}` | persist | viste, editor |
+| `view:applied` | `{rebuild}` | persist (a fine `applyView`) | legacy (`syncPl` + ridisegno completo); in futuro le viste |
 | `ui:message` | `{text, level}` | qualsiasi | layout (riga di stato, `lkmsg`) |
 
 ## 4b. Disegno
@@ -103,9 +104,7 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 - `mountView(name, el, extra?)` chiama `mount(ctx)` con `ctx = {...extra, el, bus, $, registerPersist}` (`main.js` passa `{state}`: il kernel non importa `state`) e avvia l'osservatore di dimensioni: a ogni variazione di `clientWidth`/`clientHeight`/`dpr` chiama `resize(w,h,dpr)`, emette `size:changed` e chiede `requestDraw(name, {reason:'size'})`. `unmountView(name)` ferma l'osservatore e chiama `dispose()`.
 - `enterTool(name, args) -> boolean`: stesso strumento = no-op (true); `canEnter()` falso = false e l'attivo resta; altrimenti `leave()` dell'attivo, `enter(args)` e un solo `tool:changed {from,to}`. `leaveTool()` chiude l'attivo.
 - `listPersist() -> [{key, version, get, set}]` in ordine di registrazione (lo usa `persist`).
-- Fette di formato (T4.3): `persist` esporta e applica solo le chiavi `f` e `view` (ordine fisso `app, version, f, view`; altre chiavi registrate da altri moduli non entrano nel file). `f`: `get()` → `{formula, coeffs, ap?, roots?}`, `set({K,KJ})` sostituisce f(z) senza storico. `view`: `get()` → vista completa del formato 2.9, `set(view, {partial, rebuild})`. Finché i moduli non possiedono il proprio DOM (applyView pilota gli id con eventi sintetici, in ordine rilevante: Newton spento prima di R, `plan` azzera `sec.rx` prima di `sectionView`) le due fette sono registrate dal legacy; vanno spezzate per modulo solo quando l'ordine si può garantire con test.
-- `applyConfig` non lancia: restituisce `{ok:false, note}` per JSON non valido, versione maggiore non supportata, funzione nulla, applicazione fallita; i messaggi restano quelli della 2.9. Ordine: f(z) prima della vista; con sola f(z) nuova la finestra torna automatica. `config:applied` è emesso solo a successo.
-- `use` lancia se il servizio manca; `provide` lancia se esiste già. Utilità: `$(id)`, `css(var)` (cache, `#777` di ripiego), `dpr()`.
+- Fette di formato (T4.3, spezzate in T4.5): `persist` esporta e applica solo `f` e la vista (ordine fisso `app, version, f, view`; altre chiavi registrate da altri moduli non entrano nel file). `f` (la registra `editor`): `get()` → `{formula, coeffs, ap?, roots?}`, `set({K,KJ})` sostituisce f(z) senza storico. La vista è composta da quattro sotto-fette, una per modulo proprietario: `view.s3` (panel), `view.pl` (plane), `view.sec` (section), `view.ui` (layout). `get()` di ciascuna restituisce le sole chiavi proprie; `persist` le ricompone nell'ordine del formato 2.9 (`VIEW_KEYS`) e rifiuta chiavi mancanti, non previste o fornite da più fette. `set(view, {partial, rebuild, phase})` è chiamata **una volta per fase**, nell'ordine di `VIEW_SEQ` (identico ad `applyView` della 2.9: centro 3D → Newton spento → R → dominio/metà piano → barra → layout → altezza → Newton → grafica → sezione visibile → quota/offset/camera → piano → vista sezione → sonda → sezione); ogni fetta gestisce solo le proprie fasi e lancia su una fase sconosciuta. L'ordine è significativo (Newton spento prima di R; `plan` azzera `sec.rx` prima di `sectionView`; `level` dipende dalla mesh costruita da R/dominio) e non si cambia senza un test che dimostri l'indifferenza (`tests/unit/persist-order.test.mjs`). A fine applicazione `persist` emette `view:applied`; il legacy esegue `syncPl()` e il ridisegno completo, una sola volta.
 
 ## 6. Servizi (superficie minima per modulo)
 
@@ -115,7 +114,8 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 | `surface3d` | surface3d | `pick(clientX,clientY)->[re,im]|null` (tasto destro / pressione lunga), `rebuild()` |
 | `section` | section | `curve3D()->{pts, roots}` e `plane()->{u,d,thetaDeg}` in sola lettura (il 3D disegna la linea viola da sé) |
 | `editor` | editor | `isOpen()`, `stageRoot([re,im]) -> boolean` (aggiunge alla bozza), `reopen()` |
-| `persist` | persist | `exportConfig()->string` (dalle fette `f` e `view`, senza bozza), `applyConfig(textOrObj, {source})->{ok, note}` (non lancia). Esporta/Condividi dalla bozza e il link `#v=` restano nel ponte transitorio del legacy (`PS`) |
+| `persist` | persist | `exportConfig()->string` (dalle fette `f` e `view.*`, senza bozza), `applyConfig(textOrObj, {source})->{ok, note}` (non lancia), `share()`, `exportCfg()` (Esporta dalla bozza), `loadHash()`, e per l'editor `viewState()`, `applyView(view, rebuild)`, `normView(v)`, `parseCfg(txt)` (T4.5: il ponte `PS` del legacy non esiste più) |
+| `legacyView` | legacy (**transitorio**, fino a S10/S11) | ponte per le fette dei moduli: `ev/sl/ck/sel` (pilotano i controlli ancora cablati dal legacy con eventi sintetici), `rScale(m)`, `setRv(v,src)`, `setLv(v)`, `rebuild()`, `planViewSet()` (azzera tween e `sec.rx`), `clearPath()`. Lo usano panel, plane, section e layout solo dentro `set()` delle loro fette; sparisce quando i moduli possiedono i controlli |
 
 ## 7. Regole d'uso
 
@@ -140,7 +140,7 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 | `pickMode`, `delMode`, `moveMode` | `state.ui.tool` + `registerTool` |
 | `SPLIT`, `toggleFS` | `state.ui.fs` + `fs:changed` (layout) |
 | `DR` (bozza) | privata a `editor`; da fuori `use('editor')` |
-| `viewState()` / `applyView()` | fetta `view` unica, registrata dal legacy (T4.3); spezzata per modulo più avanti (vedi «Fette di formato» nel registro delle fette) |
+| `viewState()` / `applyView()` | sotto-fette `view.s3/pl/sec/ui` + `use('persist').viewState()/applyView()` (T4.5; vedi «Fette di formato») |
 | `$('id')` | `$` di `kernel` |
 
 ## 8. Revisioni del contratto
@@ -150,3 +150,4 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 | T4.3 | `registerPersist.set(obj, {partial, rebuild?})`: opzione `rebuild` additiva. Fette di formato `f` e `view` e semantica di `applyConfig` (non lancia). `persist` non importa `state`: legge e scrive solo tramite le fette. |
 
 | T4.4 | `persist` espone `share()` (equivale a shareTop: bozza aperta → percorso bozza, altrimenti link config confermata). `persist` non scrive più in `#lkmsg`: emette `ui:message {text, level:'info'|'error', area:'link'}`. `layout` mostra in `#lkmsg` solo i messaggi con `area:'link'`. Bottoni `#shr` / `#mshr` chiamano `use('persist').share()`. |
+| T4.5 | La fetta `view` si spezza in `view.s3`, `view.pl`, `view.sec`, `view.ui`; `set(obj, {partial, rebuild, phase})` per fase, ordine in `VIEW_SEQ`, chiavi in `VIEW_KEYS` (persist). Nuovo evento `view:applied`. `persist` espone anche `viewState/applyView/normView/parseCfg/exportCfg/loadHash`; il ponte `PS` del legacy è rimosso. Nuovo servizio transitorio `legacyView` (legacy). La fetta `f` passa all'editor. Nessun cambio al formato 2.9 (schema: solo la mappa additiva `x-slices`). Differenza voluta: un errore nel ridisegno finale (`syncPl`/`full`) è ora un errore di listener del bus (loggato in console) e non più un'eccezione di `applyView`. |

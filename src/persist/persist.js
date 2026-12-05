@@ -3,12 +3,14 @@
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: codec del formato 2.9 (congelato), esporta/importa, link condivisibile, applicazione della configurazione tramite le fette registrate.
  * @reads: nessuna chiave di stato (legge le fette con listPersist)  @writes: nessuna chiave di stato (scrive solo con set() delle fette)
- * @emits: config:applied, ui:message (area:'link')  @listens: nessuno
- * @provides: persist {exportConfig, applyConfig, share}  @uses: nessuno
+ * @emits: config:applied, view:applied, ui:message (area:'link')  @listens: nessuno
+ * @provides: persist {exportConfig, applyConfig, share, viewState, applyView, normView, parseCfg, exportCfg, loadHash}  @uses: nessuno
  * Import: ../core/kernel.js ($, bus, listPersist, provide), ../core/poly-math.js (cmul, effDeg, expandPages), ../text/poly-text.js (ParseErr, parsePoly, polyText)
  * Id DOM posseduti: nessuno (pulsanti Esporta/Condividi li collega layout o legacy; #lkmsg gestito da layout via ui:message)
- * Fette attese: 'f' (get: {formula, coeffs, ap?, roots?}; set({K,KJ})) e 'view' (get: viewState; set(view, {partial, rebuild})); le registra il legacy finché i moduli non possiedono il proprio DOM
- * Export: APPV, JS_, sig, b64u, unb64u, fPart, normView, parseCfg, initPersist(host) -> ponte transitorio {viewState, normView, parseCfg, exportCfg, shareView, share, loadHash, exportConfig, applyConfig}
+ * Fette attese (T4.5, le registra ciascun modulo proprietario): 'f' (editor; get: {formula, coeffs, ap?, roots?}; set({K,KJ})) e le sotto-fette di vista
+ *   'view.s3' (panel), 'view.pl' (plane), 'view.sec' (section), 'view.ui' (layout): get() = le sole chiavi di vista proprie; set(view, {partial, rebuild, phase}) una volta per fase.
+ *   Ordine di applicazione = VIEW_SEQ (identico ad applyView della 2.9); ordine delle chiavi nel JSON = VIEW_KEYS; a fine applicazione emette view:applied (il legacy ridisegna).
+ * Export: APPV, VIEW_SLICES, VIEW_KEYS, VIEW_SEQ, composeView, JS_, sig, b64u, unb64u, fPart, normView, parseCfg, initPersist(host) -> ponte transitorio {viewState, normView, parseCfg, exportCfg, shareView, share, loadHash, exportConfig, applyConfig}
  * host (dal legacy/editor): draft, draftCfg, edStatus, textFallback, isZeroF, autoView  (msg rimosso: usa bus ui:message area:link)
  * Formato: app:'polinomi-fz', version, f, view invariati (confronto di version solo sul maggiore); l'opzione set(..., {rebuild}) è additiva rispetto al contratto.
  */
@@ -18,7 +20,12 @@ import {ParseErr, parsePoly, polyText} from '../text/poly-text.js';
 
 export const APPV='2.9';
 const CLIM=1e6;
-const SLICES=['f','view'];
+/* Vista (T4.5): quattro sotto-fette, una per modulo proprietario dei controlli. Le fasi di set() si alternano tra moduli (R, poi Newton, poi quota…): l'ordine di VIEW_SEQ è quello di applyView della 2.9 e non va cambiato senza un test che ne dimostri l'indifferenza. */
+export const VIEW_SLICES=['view.s3','view.pl','view.sec','view.ui'];
+export const VIEW_KEYS=['R','level','height','offset','domain','halfPlane','aboveLevel','phasePalette','bands','logHeight','realCurves3D','autoRotate','animate','layout','newton','sectionVisible','graphics','camera','center3D','plan','probe','section','sectionView'];
+export const VIEW_SEQ=[['view.s3','centro'],['view.pl','newton-off'],['view.s3','range'],['view.s3','dominio'],['view.s3','barra'],['view.ui','layout'],['view.s3','altezza'],['view.pl','newton'],['view.s3','grafica'],['view.sec','visibile'],['view.s3','quota'],['view.pl','piano'],['view.sec','vista'],['view.pl','sonda'],['view.sec','sezione']];
+/* ricompone la vista dalle chiavi delle fette, nell'ordine del formato; chiavi mancanti o non previste = errore di programmazione */
+export function composeView(parts){const o={};for(const k of VIEW_KEYS){if(!(k in parts))throw new Error('persist: chiave di vista mancante nelle fette: '+k);o[k]=parts[k]}for(const k of Object.keys(parts))if(!VIEW_KEYS.includes(k))throw new Error('persist: chiave di vista non prevista: '+k);return o}
 const leadOf=(Kr,Ki)=>{const n=effDeg(Kr,Ki);return[Kr[n],Ki[n]]},zeroA=A=>!A[0]&&!A[1];
 
 /* ---- Formato JSON ---- */
@@ -77,16 +84,18 @@ const shareUrl=o=>(location.protocol==='file:'?SHARE_BASE:location.href.split('#
 
 export function initPersist(H){
  const slice=k=>{const s=listPersist().find(x=>x.key===k);if(!s)throw new Error('persist: fetta non registrata: '+k);return s};
- const viewState=()=>slice('view').get();
+ const viewState=()=>{const parts={};for(const sl of VIEW_SLICES){const g=slice(sl).get();for(const k of Object.keys(g)){if(k in parts)throw new Error('persist: chiave di vista fornita da più fette: '+k);parts[k]=g[k]}}return composeView(parts)};
+ /* applica la vista fase per fase (VIEW_SEQ); alla fine view:applied (syncPl + ridisegno li fa il legacy) */
+ function applyView(o,needRebuild){const rebuild=!!needRebuild;for(const[sl,phase]of VIEW_SEQ)slice(sl).set(o,{partial:true,rebuild,phase});bus.emit('view:applied',{rebuild})}
  const env={cur:viewState,optOK:optOKdom};
  const normV=v=>normView(v,viewState(),optOKdom),parseC=t=>parseCfg(t,env);
  /* esporta la configurazione corrente (senza bozza) dalle fette registrate: stessa forma dell'export dell'editor */
- function exportConfig(){const o={app:'polinomi-fz',version:APPV};for(const k of SLICES)o[k]=slice(k).get();return JS_(o)}
+ function exportConfig(){const o={app:'polinomi-fz',version:APPV};o.f=slice('f').get();o.view=viewState();return JS_(o)}
  /* applica una configurazione (testo JSON o oggetto): f(z) prima, poi la vista; senza vista e con f(z) nuova → finestra automatica */
  function applyConfig(src,opts){const source=(opts&&opts.source)||'json';
   try{const r=parseC(typeof src==='string'?src:JSON.stringify(src));if(r.K&&H.isZeroF(r.K,r.KJ))throw new ParseErr('la funzione è nulla',null);
    if(r.K)slice('f').set({K:r.K,KJ:r.KJ},{partial:true});
-   if(r.view)slice('view').set(r.view,{partial:true,rebuild:!!r.K});else if(r.K)H.autoView();
+   if(r.view)applyView(r.view,!!r.K);else if(r.K)H.autoView();
    bus.emit('config:applied',{source});return{ok:true,note:r.note}}
   catch(e){return{ok:false,note:errText(e)}}}
  async function exportCfg(){const D=H.draftCfg('Esporta');if(!D)return;
@@ -106,6 +115,6 @@ export function initPersist(H){
  function loadHash(){const m=/^#v=([A-Za-z0-9_-]+)$/.exec(location.hash);if(!m)return;
   let r;try{r=applyConfig(unb64u(m[1]),{source:'hash'})}catch(e){r={ok:false,note:errText(e)}}
   if(!r.ok)bus.emit('ui:message',{text:'Link non valido: '+r.note+'. Mostrata la vista predefinita.',level:'error',area:'link'});else if(r.note)bus.emit('ui:message',{text:'Link caricato'+r.note+'.',level:'info',area:'link'})}
- provide('persist',{exportConfig,applyConfig,share});
- return{viewState,normView:normV,parseCfg:parseC,exportCfg,shareView,share,loadHash,exportConfig,applyConfig}}
+ provide('persist',{exportConfig,applyConfig,share,viewState,applyView,normView:normV,parseCfg:parseC,exportCfg,loadHash});
+ return{viewState,applyView,normView:normV,parseCfg:parseC,exportCfg,shareView,share,loadHash,exportConfig,applyConfig}}
 

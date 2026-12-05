@@ -116,6 +116,12 @@
     "view": {
       "type": "object",
       "description": "Parametri di vista. Valori fuori intervallo vengono limitati, chiavi ignote ignorate. x-state indica la chiave dello stato condiviso (nomi corti del monolite).",
+      "x-slices": {
+        "view.s3": ["R", "level", "height", "offset", "domain", "halfPlane", "aboveLevel", "phasePalette", "bands", "logHeight", "realCurves3D", "autoRotate", "animate", "graphics", "camera", "center3D"],
+        "view.pl": ["newton", "plan", "probe"],
+        "view.sec": ["sectionVisible", "section", "sectionView"],
+        "view.ui": ["layout"]
+      },
       "properties": {
         "R": {
           "type": "number",

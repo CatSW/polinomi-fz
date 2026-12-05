@@ -6,13 +6,14 @@
  *   Resta nel legacy il cablaggio di p-pp, p-sc e Ctrl+R (condivisi col pannello del piano o globali).
  * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/gfx/yoff, pl.probe (via ponte)
  * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
- * @provides: nessuno  @uses: nessuno (host iniettato: full, fullLv, setLv, setRv, rTog, rSync, clR, touchAge, markTouch, costanti)
+ * @provides: nessuno  @uses: legacyView (ponte transitorio: controlli e funzioni della barra), host iniettato (full, fullLv, setLv, setRv, rTog, rSync, clR, touchAge, markTouch, costanti)
  * Import: kernel ($), state (state), surface3d (legacyBridge, transitorio)
  * Id DOM posseduti: surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
+ * Persistenza (T4.5): registra la fetta «view.s3» (chiavi R, level, height, offset, domain, halfPlane, aboveLevel, phasePalette, bands, logHeight, realCurves3D, autoRotate, animate, graphics, camera, center3D); fasi: centro, range, dominio, barra, altezza, grafica, quota.
  * Export: initPanel(host) -> {cenSync, syncWire, initQuality, dragging, takePanDirty}
  * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
  */
-import {$} from '../../core/kernel.js';
+import {$, registerPersist, use} from '../../core/kernel.js';
 import {state} from '../../core/state.js';
 import {legacyBridge as S3} from './surface3d.js';
 
@@ -55,6 +56,20 @@ export function initPanel(h){
  $('p-cy').oninput=e=>{const v=parseFloat(e.target.value);if(!isFinite(v)||state.s3.half)return;state.s3.cy3=Math.max(-CLIM,Math.min(CLIM,v));$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3);build();drawSurf()};
  $('p-c0').onclick=()=>{state.s3.cx3=state.s3.cy3=0;cenSync();build();drawSurf()};
  cenSync();
+
+ /* ---- persistenza (T4.5): fetta «view.s3»; l'ordine delle fasi lo fissa persist (VIEW_SEQ), i controlli della barra e le funzioni condivise arrivano da legacyView ---- */
+ registerPersist('view.s3',{version:2,
+  get:()=>({R:state.s3.R,level:state.s3.lv,height:state.s3.hs,offset:state.s3.yoff,domain:state.s3.polar?'polar':'cartesian',halfPlane:state.s3.half,aboveLevel:state.s3.upm,phasePalette:state.s3.pph,bands:state.s3.cont,logHeight:state.s3.lg,realCurves3D:state.s3.showR,autoRotate:state.s3.auto,animate:state.s3.anim,graphics:{smooth:state.s3.gfx.SMO,upperLight:state.s3.gfx.LU,lowerLight:state.s3.gfx.LD,softboxUpper:state.s3.gfx.SXU,softboxLower:state.s3.gfx.SXD,intensity:{spotUpper:state.s3.gfx.IU,softboxUpper:state.s3.gfx.IBU,spotLower:state.s3.gfx.ID,softboxLower:state.s3.gfx.IBD},lightMarkers:state.s3.gfx.LMK,material:['matte','gloss','wireframe'][state.s3.gfx.MAT]},camera:{yaw:state.s3.yaw,pitch:state.s3.pitch,zoom:state.s3.zoom},center3D:{re:state.s3.cx3,im:state.s3.cy3}}),
+  set:(o,opt)=>{const V=use('legacyView'),{ev,sl,ck,sel}=V,rb=!!(opt&&opt.rebuild),ph=opt&&opt.phase;
+   switch(ph){
+    case 'centro':{const c3=o.center3D;if(c3){if(c3.re!==state.s3.cx3||c3.im!==state.s3.cy3){state.s3.cx3=c3.re;state.s3.cy3=state.s3.half?0:c3.im;if(!rb&&o.R===undefined)build()}}else if(rb){state.s3.cx3=state.s3.cy3=0}cenSync();break}
+    case 'range':if(o.R!==undefined){V.rScale(o.R>10?100:10);V.setRv(o.R,'v')}else if(rb)V.rebuild();break;
+    case 'dominio':if(o.domain!==undefined)sel('dm',o.domain==='polar'?'1':'0');if(o.halfPlane!==undefined&&!$('hf').disabled)ck('hf',o.halfPlane);break;
+    case 'barra':sel('up',o.aboveLevel);sel('pp',o.phasePalette);ck('c',o.bands);ck('l',o.logHeight);ck('rc',o.realCurves3D);ck('a',o.autoRotate);ck('an',o.animate);break;
+    case 'altezza':if(o.height!==undefined){sl('h',o.height);ev('h','change')}break;
+    case 'grafica':if(o.graphics){const q=o.graphics;ck('p-sm',q.smooth);ck('p-lu',q.upperLight);ck('p-ld',q.lowerLight);ck('p-bu',q.softboxUpper);ck('p-bd',q.softboxLower);ck('p-lm',q.lightMarkers);if(q.intensity)for(const[k,id]of[['spotUpper','p-lu-i'],['softboxUpper','p-bu-i'],['spotLower','p-ld-i'],['softboxLower','p-bd-i']])if(q.intensity[k]!==undefined)sl(id,q.intensity[k]);if(q.material)sel('p-mt',q.material)}break;
+    case 'quota':if(o.level!==undefined)V.setLv(o.level);if(o.offset!==undefined){state.s3.yoff=o.offset;$('p-off').value=state.s3.yoff;$('p-offv').textContent=state.s3.yoff.toFixed(2)}if(o.camera){state.s3.yaw=o.camera.yaw;state.s3.pitch=o.camera.pitch;state.s3.zoom=o.camera.zoom}break;
+    default:throw new Error('view.s3: fase sconosciuta: '+ph)}}});
 
  /* ---- gesti sul 3D: tocco (un dito ruota, due dita pizzico, pressione lunga = punto giallo con Bacini di Newton), mouse (trascina ruota, tasto destro/Maiusc sposta, rotella zoom) ---- */
  sc.oncontextmenu=e=>{e.preventDefault();if(h.touchAge()<1500)return;if(rcSeen){rcSeen=false;return}S3.pickProbe(e)};
