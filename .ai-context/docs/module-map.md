@@ -36,7 +36,7 @@ src/
   tools/
     root-tools.js                16   radice dal piano, sposta, cancella (mutua esclusione, overlay sul piano)
   persist/
-    persist.js                   19   JSON, link #v=, Condividi, registro delle fette
+    persist.js                   14   JSON, link #v=, Condividi, codec; consuma il registro delle fette (stima iniziale 19)
   layout/
     layout.js                    10   fullscreen, 50/50, pannelli flottanti, toolbar mobile, didascalie, scroll lock
 data/
@@ -62,8 +62,8 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 | `section` | `state.sec` | `kernel, state` | vista `section`, servizio `section` (curva 3D, piano) |
 | `editor` | bozza | `kernel, state, poly-math, poly-text` | servizio `editor` (`isOpen`, `stageRoot`) |
 | `root-tools` | `state.ui.tool` | `kernel, state` + servizi `plane`, `editor` | strumenti `pick/move/delete` |
-| `persist` | schema | `kernel, state` | `exportConfig, applyConfig, shareLink` |
-| `layout` | `state.ui.fs/mobile/scrollLock` | `kernel, state` | — |
+| `persist` | schema (nessuna chiave di stato: usa le fette `f` e `view`) | `kernel, poly-math, poly-text` | servizio `persist` (`exportConfig, applyConfig, share`); messaggi link via `ui:message area:link` |
+| `layout` | `state.ui.fs/mobile/scrollLock` | `kernel, state` | servizio `layout` (`toggleFS, clearSplit`); mostra `#lkmsg` per `area:link` |
 
 **Regola dei livelli** (verificata da `tools/check_deps.py`): L0 puri (`poly-math, poly-text, palette, shaders`) non importano nulla di L1/L2; L1 = `kernel, state`; L2 = moduli di funzione, che importano solo L0/L1 e **mai un altro L2** (si parlano con eventi e servizi); L3 = `main.js`. Eccezione: `import()` dinamico del fallback 2D.
 
@@ -99,3 +99,4 @@ Ogni passo lascia l'app funzionante e i test golden verdi; ogni passo tocca poch
 | S9 | `persist` con registro e schema | `persist`, `data/` | round-trip JSON e `#v=` identici; file 2.x caricabili |
 | S10 | `layout` (fullscreen, 50/50, toolbar, scroll lock) | `layout`, `css/mobile.css` | e2e mobile |
 | S11 | Rimozione del legacy, lint, standalone finale, docs, changelog 3.0, APPV `3.0` | tutti | `check_deps` verde; 2.9 e 3.0 equivalenti sui golden |
+

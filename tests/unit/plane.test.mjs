@@ -80,8 +80,10 @@ test('ponte: senza WebGL2 initGL imposta l’errore, glDraw è un no-op e lo sta
   assert.doesNotThrow(() => legacyBridge.glDraw());
 });
 
-test('legacy.js non contiene più monkey-patch di drawPlan', () => {
+test('legacy.js non contiene monkey-patch di drawPlan né overlay propri (dal T4.2 stanno in tools/root-tools.js)', () => {
   const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
   assert.equal(/drawPlan\s*=\s*function/.test(s), false);
-  assert.equal((s.match(/use\('plane'\)\.addOverlay\(/g) || []).length, 3);
+  assert.equal((s.match(/use\('plane'\)\.addOverlay\(/g) || []).length, 0);
+  const t = readFileSync(new URL('../../src/tools/root-tools.js', import.meta.url), 'utf8');
+  assert.ok(/addOverlay\(/.test(t), 'root-tools.js deve usare plane.addOverlay');
 });

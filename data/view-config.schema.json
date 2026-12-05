@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "polinomi-fz/view-config.schema.json",
+  "title": "Configurazione di polinomi-fz (formato 2.9, congelato)",
+  "description": "Esportazione JSON e payload del link #v= (Base64url del JSON compatto). «version» si confronta solo sul maggiore: file con maggiore superiore all'app sono rifiutati. Servono almeno «f» o «view». Le chiavi nuove sono solo additive.",
+  "type": "object",
+  "properties": {
+    "app": {
+      "const": "polinomi-fz"
+    },
+    "version": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^[0-9]+\\.[0-9]+",
+      "description": "assente = accettato con nota; confronto solo sul maggiore"
+    },
+    "f": {
+      "type": "object",
+      "description": "Funzione. Serve «coeffs» oppure «formula». «roots» e «ap» sono usati solo se coerenti con i coefficienti (tolleranza relativa 1e-6), altrimenti ignorati.",
+      "properties": {
+        "coeffs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 9,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "da c0 a c8, coppie [re, im]"
+        },
+        "formula": {
+          "type": "string"
+        },
+        "ap": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "fattore globale K"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "m": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "ap": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "solo file 2.4 e precedenti: fattore per radice"
+              }
+            },
+            "required": [
+              "a",
+              "m"
+            ]
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "coeffs"
+          ]
+        },
+        {
+          "required": [
+            "formula"
+          ]
+        }
+      ]
+    },
+    "view": {
+      "type": "object",
+      "description": "Parametri di vista. Valori fuori intervallo vengono limitati, chiavi ignote ignorate. x-state indica la chiave dello stato condiviso (nomi corti del monolite).",
+      "properties": {
+        "R": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 100,
+          "x-state": "s3.R"
+        },
+        "level": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1000000000.0,
+          "x-state": "s3.lv"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 2,
+          "x-state": "s3.hs"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": -0.5,
+          "maximum": 0.5,
+          "x-state": "s3.yoff"
+        },
+        "domain": {
+          "enum": [
+            "polar",
+            "cartesian"
+          ],
+          "x-state": "s3.polar (polar = true)"
+        },
+        "halfPlane": {
+          "type": "boolean",
+          "x-state": "s3.half"
+        },
+        "aboveLevel": {
+          "type": "string",
+          "x-state": "s3.upm",
+          "description": "valore di una delle opzioni di #up"
+        },
+        "phasePalette": {
+          "type": "string",
+          "x-state": "s3.pph",
+          "description": "valore di una delle opzioni di #pp"
+        },
+        "bands": {
+          "type": "boolean",
+          "x-state": "s3.cont"
+        },
+        "logHeight": {
+          "type": "boolean",
+          "x-state": "s3.lg"
+        },
+        "realCurves3D": {
+          "type": "boolean",
+          "x-state": "s3.showR"
+        },
+        "autoRotate": {
+          "type": "boolean",
+          "x-state": "s3.auto"
+        },
+        "animate": {
+          "type": "boolean",
+          "x-state": "s3.anim"
+        },
+        "layout": {
+          "type": "string",
+          "x-state": "ui.layout",
+          "description": "valore di una delle opzioni di #gl"
+        },
+        "newton": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "x-state": "pl.mode (on = 'new')"
+            },
+            "iterations": {
+              "type": "integer",
+              "minimum": 4,
+              "maximum": 40,
+              "x-state": "pl.IT"
+            },
+            "basinPalette": {
+              "type": "string",
+              "x-state": "pl.pbs",
+              "description": "valore di una delle opzioni di #pb"
+            }
+          }
+        },
+        "sectionVisible": {
+          "type": "boolean",
+          "x-state": "sec.SECV"
+        },
+        "graphics": {
+          "type": "object",
+          "properties": {
+            "smooth": {
+              "type": "boolean",
+              "x-state": "s3.gfx.SMO"
+            },
+            "upperLight": {
+              "type": "boolean",
+              "x-state": "s3.gfx.LU"
+            },
+            "lowerLight": {
+              "type": "boolean",
+              "x-state": "s3.gfx.LD"
+            },
+            "softboxUpper": {
+              "type": "boolean",
+              "x-state": "s3.gfx.SXU"
+            },
+            "softboxLower": {
+              "type": "boolean",
+              "x-state": "s3.gfx.SXD"
+            },
+            "lightMarkers": {
+              "type": "boolean",
+              "x-state": "s3.gfx.LMK"
+            },
+            "intensity": {
+              "type": "object",
+              "properties": {
+                "spotUpper": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "x-state": "s3.gfx.IU"
+                },
+                "softboxUpper": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "x-state": "s3.gfx.IBU"
+                },
+                "spotLower": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "x-state": "s3.gfx.ID"
+                },
+                "softboxLower": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "x-state": "s3.gfx.IBD"
+                }
+              }
+            },
+            "material": {
+              "enum": [
+                "matte",
+                "gloss",
+                "wireframe"
+              ],
+              "x-state": "s3.gfx.MAT (indice 0..2)"
+            }
+          },
+          "description": "File 2.3 sperimentali: «superSaiyan» vale come smooth; luci esterna/interna, patchPx, meshDensity, antialias e lighting sono ignorati."
+        },
+        "camera": {
+          "type": "object",
+          "properties": {
+            "yaw": {
+              "type": "number",
+              "x-state": "s3.yaw"
+            },
+            "pitch": {
+              "type": "number",
+              "x-state": "s3.pitch"
+            },
+            "zoom": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 3,
+              "x-state": "s3.zoom"
+            }
+          }
+        },
+        "center3D": {
+          "type": "object",
+          "properties": {
+            "re": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0,
+              "x-state": "s3.cx3"
+            },
+            "im": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0,
+              "x-state": "s3.cy3"
+            }
+          },
+          "required": [
+            "re",
+            "im"
+          ]
+        },
+        "plan": {
+          "type": "object",
+          "properties": {
+            "cx": {
+              "type": "number",
+              "x-state": "pl.vcx"
+            },
+            "cy": {
+              "type": "number",
+              "x-state": "pl.vcy"
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "x-state": "pl.vs"
+            }
+          },
+          "required": [
+            "cx",
+            "cy",
+            "scale"
+          ]
+        },
+        "probe": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "x-state": "pl.probe"
+        },
+        "section": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "A",
+                "B"
+              ],
+              "x-state": "sec.SM"
+            },
+            "offset": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0,
+              "x-state": "sec.SD"
+            },
+            "angleDeg": {
+              "type": "number",
+              "x-state": "sec.STH (modulo 360)"
+            },
+            "showRe": {
+              "type": "boolean",
+              "x-state": "sec.SRE"
+            },
+            "showIm": {
+              "type": "boolean",
+              "x-state": "sec.SIM"
+            },
+            "points": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "x-state": "sec.SP",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "root": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "re": {
+                    "type": "number"
+                  },
+                  "im": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "re",
+                  "im"
+                ]
+              }
+            }
+          }
+        },
+        "sectionView": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "auto",
+                "roots",
+                "range"
+              ],
+              "x-state": "sec.rzoom / sec.rx"
+            },
+            "center": {
+              "type": "number"
+            },
+            "halfWidth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            }
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "f"
+      ]
+    },
+    {
+      "required": [
+        "view"
+      ]
+    }
+  ]
+}

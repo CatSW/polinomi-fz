@@ -95,7 +95,7 @@ registerTool(name, {
 registerPersist(key, {
   version:int,
   get() -> object,         // fetta serializzabile (JSON puro)
-  set(obj, {partial:boolean}) -> void,   // tollerante: chiavi mancanti = default; chiavi ignote = ignorate
+  set(obj, {partial:boolean, rebuild?:boolean}) -> void,   // tollerante: chiavi mancanti = default; chiavi ignote = ignorate; rebuild (additivo, T4.3): true se la stessa configurazione ha cambiato f(z), la fetta di vista ricostruisce mesh e finestra
 })
 
 provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza import reciproci
@@ -103,6 +103,8 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 - `mountView(name, el, extra?)` chiama `mount(ctx)` con `ctx = {...extra, el, bus, $, registerPersist}` (`main.js` passa `{state}`: il kernel non importa `state`) e avvia l'osservatore di dimensioni: a ogni variazione di `clientWidth`/`clientHeight`/`dpr` chiama `resize(w,h,dpr)`, emette `size:changed` e chiede `requestDraw(name, {reason:'size'})`. `unmountView(name)` ferma l'osservatore e chiama `dispose()`.
 - `enterTool(name, args) -> boolean`: stesso strumento = no-op (true); `canEnter()` falso = false e l'attivo resta; altrimenti `leave()` dell'attivo, `enter(args)` e un solo `tool:changed {from,to}`. `leaveTool()` chiude l'attivo.
 - `listPersist() -> [{key, version, get, set}]` in ordine di registrazione (lo usa `persist`).
+- Fette di formato (T4.3): `persist` esporta e applica solo le chiavi `f` e `view` (ordine fisso `app, version, f, view`; altre chiavi registrate da altri moduli non entrano nel file). `f`: `get()` → `{formula, coeffs, ap?, roots?}`, `set({K,KJ})` sostituisce f(z) senza storico. `view`: `get()` → vista completa del formato 2.9, `set(view, {partial, rebuild})`. Finché i moduli non possiedono il proprio DOM (applyView pilota gli id con eventi sintetici, in ordine rilevante: Newton spento prima di R, `plan` azzera `sec.rx` prima di `sectionView`) le due fette sono registrate dal legacy; vanno spezzate per modulo solo quando l'ordine si può garantire con test.
+- `applyConfig` non lancia: restituisce `{ok:false, note}` per JSON non valido, versione maggiore non supportata, funzione nulla, applicazione fallita; i messaggi restano quelli della 2.9. Ordine: f(z) prima della vista; con sola f(z) nuova la finestra torna automatica. `config:applied` è emesso solo a successo.
 - `use` lancia se il servizio manca; `provide` lancia se esiste già. Utilità: `$(id)`, `css(var)` (cache, `#777` di ripiego), `dpr()`.
 
 ## 6. Servizi (superficie minima per modulo)
@@ -113,7 +115,7 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 | `surface3d` | surface3d | `pick(clientX,clientY)->[re,im]|null` (tasto destro / pressione lunga), `rebuild()` |
 | `section` | section | `curve3D()->{pts, roots}` e `plane()->{u,d,thetaDeg}` in sola lettura (il 3D disegna la linea viola da sé) |
 | `editor` | editor | `isOpen()`, `stageRoot([re,im]) -> boolean` (aggiunge alla bozza), `reopen()` |
-| `persist` | persist | `exportConfig()->string`, `applyConfig(textOrObj, {source})->{ok, note}` |
+| `persist` | persist | `exportConfig()->string` (dalle fette `f` e `view`, senza bozza), `applyConfig(textOrObj, {source})->{ok, note}` (non lancia). Esporta/Condividi dalla bozza e il link `#v=` restano nel ponte transitorio del legacy (`PS`) |
 
 ## 7. Regole d'uso
 
@@ -138,5 +140,13 @@ provide(name, api)  /  use(name) -> api      // servizi tra moduli L2, senza imp
 | `pickMode`, `delMode`, `moveMode` | `state.ui.tool` + `registerTool` |
 | `SPLIT`, `toggleFS` | `state.ui.fs` + `fs:changed` (layout) |
 | `DR` (bozza) | privata a `editor`; da fuori `use('editor')` |
-| `viewState()` / `applyView()` | `registerPersist` per fetta |
+| `viewState()` / `applyView()` | fetta `view` unica, registrata dal legacy (T4.3); spezzata per modulo più avanti (vedi «Fette di formato» nel registro delle fette) |
 | `$('id')` | `$` di `kernel` |
+
+## 8. Revisioni del contratto
+
+| Task | Revisione |
+|---|---|
+| T4.3 | `registerPersist.set(obj, {partial, rebuild?})`: opzione `rebuild` additiva. Fette di formato `f` e `view` e semantica di `applyConfig` (non lancia). `persist` non importa `state`: legge e scrive solo tramite le fette. |
+
+| T4.4 | `persist` espone `share()` (equivale a shareTop: bozza aperta → percorso bozza, altrimenti link config confermata). `persist` non scrive più in `#lkmsg`: emette `ui:message {text, level:'info'|'error', area:'link'}`. `layout` mostra in `#lkmsg` solo i messaggi con `area:'link'`. Bottoni `#shr` / `#mshr` chiamano `use('persist').share()`. |

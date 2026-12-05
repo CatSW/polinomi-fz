@@ -1,12 +1,13 @@
 import {initEditor} from './editor/editor.js';
 import {initRootTools} from './tools/root-tools.js';
-import {F as evalF,cmul,effDeg,expandPages} from './core/poly-math.js';
-import {ParseErr,parsePoly,polyText} from './text/poly-text.js';
+import {F as evalF} from './core/poly-math.js';
 import {ok,hsl,PH,MK,OI} from './shared/palette.js';
 import {legacyBridge as S3} from './views/surface3d/surface3d.js';
 import {initPanel} from './views/surface3d/panel.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
-import {use,mountView} from './core/kernel.js';
+import {use,mountView,registerPersist} from './core/kernel.js';
+import {APPV,fPart,initPersist} from './persist/persist.js';
+import {initLayout} from './layout/layout.js';
 import {legacyBridge as SB} from './views/section/section.js';
 import {legacyBridge as PB} from './views/plane/plane.js';
 /* T2.3: stato → state.*; poly scritto solo da setPoly; analisi da getAnalysis(). T3.1: la sezione (stato, disegno, asse reale) vive in views/section; qui SB = ponte transitorio. T3.2: base del piano (GL, griglia, etichette, radici) in views/plane; qui PB = ponte transitorio, gli strumenti si agganciano con addOverlay. */
@@ -145,13 +146,13 @@ const hasIm=()=>state.poly.KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
 function analyze(){const v=state.poly.version;if(AV===v)return;AV=v;if(!AHOLD)SB.yForget();getAnalysis()}
 
-/* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. T4.2: gli strumenti sul piano (pick, sposta, cancella) vivono in tools/root-tools.js; qui RT = ponte transitorio. Resta nel legacy la persistenza (JSON, link) fino a S9. */
-const ED=initEditor({cP:v=>cP(v),fmt:c=>fmt(c),viewState:()=>viewState(),normView:v=>normView(v),applyView:(o,r)=>applyView(o,r),parseCfg:t=>parseCfg(t),
+/* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. T4.2: gli strumenti sul piano (pick, sposta, cancella) vivono in tools/root-tools.js; qui RT = ponte transitorio. T4.3: JSON, link #v= e Condividi vivono in persist/persist.js; qui PS = ponte transitorio. */
+const ED=initEditor({cP:v=>cP(v),fmt:c=>fmt(c),viewState:()=>viewState(),normView:v=>PS.normView(v),applyView:(o,r)=>applyView(o,r),parseCfg:t=>PS.parseCfg(t),
  autoView:()=>autoView(),applyHold:()=>applyHold(),holdY:()=>{SB.yHold();AHOLD=true},buildHeld:()=>{try{HOLDV=true;build()}finally{HOLDV=false;AHOLD=false}},
  syncHf:()=>syncHf(),analyze:()=>analyze(),sbReset:()=>SB.reset(),drawSurf:()=>drawSurf(),
  closeTools:()=>RT.closeTools(),endPick:()=>RT.endPick(),
  startPick:own=>RT.startPick(own),pickActive:()=>RT.pickActive(),toolBusy:()=>RT.toolBusy(),dragging:()=>RT.dragging()});
-const{draft,zeroA,isZeroF,leadOf,edStatus,draftCfg,fzText}=ED;
+const{draft,isZeroF,edStatus,draftCfg,fzText}=ED;
 /* ---- Nuova finestra R e quota |f| iniziale alla conferma di una nuova f(z) ---- */
 function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();let m=0;for(const r of getAnalysis().roots)m=Math.max(m,Math.hypot(r[0],r[1]));for(const p of getAnalysis().crit.realExtrema)m=Math.max(m,Math.abs(p.x));
  const setR=v=>{$('r').value=v;$('r').dispatchEvent(new Event('input',{bubbles:true}))};
@@ -160,28 +161,8 @@ function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();let m=0;for(const r of
  for(let i=0;i<8&&state.s3.R<10&&+$('lv').max<=cv*1.02;i++)setR(Math.min(10,Math.round(state.s3.R*13)/10));   // la quota deve poter stare sopra l’ultimo valore critico
  setLv((cv+S3.mmax())/2);full();setOff(calibOff())}
 /* ---- Salvataggio/caricamento JSON e link condivisibili (versione 1.1; superficie 3D WebGL dalla 1.2) ---- */
-const APPV='2.9';$('rdm').textContent='Guida - Ver. '+APPV;
+$('rdm').textContent='Guida - Ver. '+APPV;
 const viewState=()=>({R:state.s3.R,level:state.s3.lv,height:state.s3.hs,offset:state.s3.yoff,domain:state.s3.polar?'polar':'cartesian',halfPlane:state.s3.half,aboveLevel:state.s3.upm,phasePalette:state.s3.pph,bands:state.s3.cont,logHeight:state.s3.lg,realCurves3D:state.s3.showR,autoRotate:state.s3.auto,animate:state.s3.anim,layout:$('gl').value,newton:{on:state.pl.mode==='new',iterations:state.pl.IT,basinPalette:state.pl.pbs},sectionVisible:state.sec.SECV,graphics:{smooth:state.s3.gfx.SMO,upperLight:state.s3.gfx.LU,lowerLight:state.s3.gfx.LD,softboxUpper:state.s3.gfx.SXU,softboxLower:state.s3.gfx.SXD,intensity:{spotUpper:state.s3.gfx.IU,softboxUpper:state.s3.gfx.IBU,spotLower:state.s3.gfx.ID,softboxLower:state.s3.gfx.IBD},lightMarkers:state.s3.gfx.LMK,material:['matte','gloss','wireframe'][state.s3.gfx.MAT]},camera:{yaw:state.s3.yaw,pitch:state.s3.pitch,zoom:state.s3.zoom},center3D:{re:state.s3.cx3,im:state.s3.cy3},plan:{cx:state.pl.vcx,cy:state.pl.vcy,scale:state.pl.vs},probe:state.pl.probe.slice(),section:{mode:state.sec.SM,offset:state.sec.SD,angleDeg:state.sec.STH,showRe:state.sec.SRE,showIm:state.sec.SIM,points:state.sec.SP.map(p=>({root:p.k,re:p.x,im:p.y}))},sectionView:state.sec.rzoom?{mode:'roots'}:state.sec.rx?{mode:'range',center:state.sec.rx[0],halfWidth:state.sec.rx[1]}:{mode:'auto'}});
-const JS_=(o,d=0)=>{if(o===null||typeof o!=='object'||Array.isArray(o)||d>=2)return JSON.stringify(o);const p='  '.repeat(d+1);return'{\n'+Object.entries(o).filter(([,v])=>v!==undefined).map(([k,v])=>p+JSON.stringify(k)+': '+JS_(v,d+1)).join(',\n')+'\n'+'  '.repeat(d)+'}'};
-const optOK=(id,v)=>typeof v==='string'&&[...$(id).options].some(q=>q.value===v);
-function normView(v){const o={},cur=viewState(),fin=x=>typeof x==='number'&&isFinite(x),num=(x,a,b)=>fin(x)?Math.max(a,Math.min(b,x)):undefined,bool=x=>typeof x==='boolean'?x:undefined,set=(k,x)=>{if(x!==undefined)o[k]=x};
- if(!v||typeof v!=='object')return o;
- set('R',num(v.R,.1,100));set('level',num(v.level,.05,1e9));set('height',num(v.height,.2,2));set('offset',num(v.offset,-.5,.5));if(v.domain==='polar'||v.domain==='cartesian')o.domain=v.domain;set('halfPlane',bool(v.halfPlane));
- for(const[k,id]of[['aboveLevel','up'],['phasePalette','pp'],['layout','gl']])if(optOK(id,v[k]))o[k]=v[k];
- for(const k of['bands','logHeight','realCurves3D','autoRotate','animate','sectionVisible'])set(k,bool(v[k]));
- const n=v.newton;if(n&&typeof n==='object'){const r=Object.assign({},cur.newton);let c=0;if(bool(n.on)!==undefined){r.on=n.on;c=1}if(fin(n.iterations)){r.iterations=Math.round(Math.max(4,Math.min(40,n.iterations)));c=1}if(optOK('pb',n.basinPalette)){r.basinPalette=n.basinPalette;c=1}if(c)o.newton=r}
- const gr=v.graphics;if(gr&&typeof gr==='object'){const q={};for(const k of['smooth','upperLight','lowerLight','softboxUpper','softboxLower','lightMarkers'])if(bool(gr[k])!==undefined)q[k]=gr[k];
-  {const iq=gr.intensity;if(iq&&typeof iq==='object'){const t={};for(const k of['spotUpper','softboxUpper','spotLower','softboxLower'])if(fin(iq[k]))t[k]=Math.max(0,Math.min(100,iq[k]));if(Object.keys(t).length)q.intensity=t}}
-  /* vecchi stati 2.3 sperimentale: «superSaiyan» → solo superficie liscia; luci (esterna/interna), patchPx, meshDensity, antialias e lighting sono ignorati: nessuna accensione automatica */
-  if(q.smooth===undefined&&bool(gr.superSaiyan)!==undefined)q.smooth=gr.superSaiyan;if(['matte','gloss','wireframe'].includes(gr.material))q.material=gr.material;if(Object.keys(q).length)o.graphics=q}
- const cm=v.camera;if(cm&&typeof cm==='object'&&(fin(cm.yaw)||fin(cm.pitch)||fin(cm.zoom)))o.camera={yaw:fin(cm.yaw)?cm.yaw:cur.camera.yaw,pitch:fin(cm.pitch)?cm.pitch:cur.camera.pitch,zoom:fin(cm.zoom)?Math.max(.5,Math.min(3,cm.zoom)):cur.camera.zoom};
- const c3=v.center3D;if(c3&&typeof c3==='object'&&fin(c3.re)&&fin(c3.im))o.center3D={re:Math.max(-CLIM,Math.min(CLIM,c3.re)),im:Math.max(-CLIM,Math.min(CLIM,c3.im))};
- const pl=v.plan;if(pl&&typeof pl==='object'&&fin(pl.scale)&&pl.scale>0&&fin(pl.cx)&&fin(pl.cy))o.plan={cx:pl.cx,cy:pl.cy,scale:pl.scale};
- const sv=v.sectionView;if(sv&&typeof sv==='object'){if(sv.mode==='auto'||sv.mode==='roots')o.sectionView={mode:sv.mode};else if(sv.mode==='range'&&fin(sv.center)&&fin(sv.halfWidth)&&sv.halfWidth>0)o.sectionView={mode:'range',center:sv.center,halfWidth:Math.max(1e-6,Math.min(100,sv.halfWidth))}}
- const sc=v.section;if(sc&&typeof sc==='object'){const q={mode:sc.mode==='B'?'B':'A',offset:fin(sc.offset)?Math.max(-1e6,Math.min(1e6,sc.offset)):cur.section.offset,angleDeg:fin(sc.angleDeg)?((sc.angleDeg%360)+360)%360:cur.section.angleDeg,showRe:sc.showRe!==false,showIm:sc.showIm!==false};
- if(Array.isArray(sc.points)&&sc.points.length===2&&sc.points.every(p=>p&&fin(p.re)&&fin(p.im)))q.points=sc.points.map(p=>({root:Number.isInteger(p.root)&&p.root>=0?p.root:null,re:p.re,im:p.im}));
- if(fin(sc.offset)||fin(sc.angleDeg)||q.points)o.section=q}
- if(Array.isArray(v.probe)&&v.probe.length===2&&v.probe.every(fin))o.probe=v.probe.slice();return o}
 function applyView(o,needRebuild){const ev=(id,t)=>$(id).dispatchEvent(new Event(t,{bubbles:true})),sl=(id,v)=>{$(id).value=v;ev(id,'input')},
  ck=(id,v)=>{if(v===undefined||$(id).checked===v)return;$(id).checked=v;ev(id,'change')},sel=(id,v)=>{if(v===undefined||$(id).value===v)return;$(id).value=v;ev(id,'change')};
  {const c3=o.center3D;if(c3){if(c3.re!==state.s3.cx3||c3.im!==state.s3.cy3){state.s3.cx3=c3.re;state.s3.cy3=state.s3.half?0:c3.im;if(!needRebuild&&o.R===undefined)build()}}else if(needRebuild){state.s3.cx3=state.s3.cy3=0}cenSync()}
@@ -202,60 +183,20 @@ function applyView(o,needRebuild){const ev=(id,t)=>$(id).dispatchEvent(new Event
  if(o.probe){state.pl.probe=o.probe.slice();state.pl.START=state.pl.probe.slice();path=[]}
  if(o.section){const q=o.section;state.sec.SM=q.mode;state.sec.SD=q.offset;state.sec.STH=q.angleDeg;state.sec.SRE=q.showRe!==false;state.sec.SIM=q.showIm!==false;$('sec-re').checked=state.sec.SRE;$('sec-im').checked=state.sec.SIM;SB.clearMsg();if(q.points)state.sec.SP=q.points.map(p=>({k:p.root!==null&&p.root<getAnalysis().roots.length?p.root:null,n:getAnalysis().roots.length,x:p.re,y:p.im}));SB.pre();SB.sync()}
  syncPl();full()}
-function parseCfg(txt){let o;try{o=JSON.parse(txt)}catch(e){const m=/position (\d+)/.exec(e.message);throw new ParseErr('JSON non valido: '+e.message,m?+m[1]:null)}
- if(!o||typeof o!=='object'||Array.isArray(o))throw new ParseErr('JSON non riconosciuto: atteso un oggetto',0);
- if(o.app!==undefined&&o.app!=='polinomi-fz')throw new ParseErr('JSON non riconosciuto: il campo "app" deve essere "polinomi-fz"',null);
- let note='';const vm=/^(\d+)\.(\d+)/.exec(String(o.version===undefined?'':o.version));
- if(!vm)note=' (versione assente nel file)';else if(+vm[1]>+APPV.split('.')[0])throw new ParseErr('Versione '+o.version+' non supportata (massima '+APPV.split('.')[0]+'.x)',null);else if(+vm[1]===+APPV.split('.')[0]&&+vm[2]>+APPV.split('.')[1])note=' (file di versione '+o.version+', più recente: campi sconosciuti ignorati)';
- if(o.f===undefined&&o.view===undefined)throw new ParseErr('JSON non riconosciuto: mancano le sezioni "f" e "view"',null);
- const r={note,K:null,KJ:null,pages:null,view:null};
- if(o.f!==undefined){const f=o.f;if(!f||typeof f!=='object')throw new ParseErr('"f" deve essere un oggetto',null);let Kr,Ki;
-  if(Array.isArray(f.coeffs)){const c=f.coeffs;if(c.length<1||c.length>9||!c.every(x=>Array.isArray(x)&&x.length===2&&x.every(v=>typeof v==='number'&&isFinite(v))))throw new ParseErr('"f.coeffs": attese da 1 a 9 coppie [re, im], da c0 a c8',null);Kr=Array(9).fill(0);Ki=Array(9).fill(0);c.forEach((x,k)=>{Kr[k]=x[0];Ki[k]=x[1]})}
-  else if(typeof f.formula==='string'){try{[Kr,Ki]=parsePoly(f.formula)}catch(e){if(!(e instanceof ParseErr))throw e;throw new ParseErr('Formula nel JSON: '+e.message,null)}}
-  else throw new ParseErr('"f" deve contenere "coeffs" o "formula"',null);
-  r.K=Kr;r.KJ=Ki;const g=effDeg(Kr,Ki);
-  if(Array.isArray(f.roots)&&g>=1){const fn=v=>typeof v==='number'&&isFinite(v),pg=f.roots.map(q=>q&&Array.isArray(q.a)&&q.a.length===2&&q.a.every(fn)&&Number.isInteger(q.m)&&q.m>=1?{a:q.a.slice(),m:q.m,ap:Array.isArray(q.ap)&&q.ap.length===2&&q.ap.every(fn)?q.ap.slice():null}:null);
-   /* K globale: campo f.ap; nei file 2.4 e precedenti ogni radice aveva il proprio fattore di scala e il globale è il loro prodotto */
-   let good=pg.length&&pg.every(Boolean)&&pg.reduce((x,q)=>x+q.m,0)===g,A=null;if(good){if(Array.isArray(f.ap)&&f.ap.length===2&&f.ap.every(fn))A=f.ap.slice();else if(pg.every(q=>q.ap))A=pg.reduce((M,q)=>cmul(M,q.ap),[1,0]);else A=leadOf(Kr,Ki);good=!zeroA(A)}
-   if(good){const pp=pg.map(q=>({a:q.a,m:q.m})),[A1,B1]=expandPages(pp,A);let d=0,sc=0;for(let k=0;k<9;k++){d=Math.max(d,Math.hypot(A1[k]-Kr[k],B1[k]-Ki[k]));sc=Math.max(sc,Math.hypot(Kr[k],Ki[k]))}good=d<=1e-6*sc;if(good){r.pages=pp;r.A=A}}
-   if(!good)r.note+=' (radici del file ignorate: non coerenti con i coefficienti)'}}
- if(o.view!==undefined){const v=normView(o.view);if(!v.section)v.section={mode:'A',offset:0,angleDeg:0};if(Object.keys(v).length)r.view=v}
- if(!r.K&&!r.view)throw new ParseErr('JSON senza dati utilizzabili: nessuna f(z) né parametro di visualizzazione riconosciuto',null);return r}
-async function exportCfg(){const D=draftCfg('Esporta');if(!D)return;
- const f={formula:polyText(D.K,D.KJ),coeffs:D.K.map((v,k)=>[v,D.KJ[k]])};if(D.rOK&&D.pages.length&&effDeg(D.K,D.KJ)>=1){f.ap=D.A.slice();f.roots=D.pages.map(q=>({a:q.a,m:q.m}))};
- const txt=JS_({app:'polinomi-fz',version:APPV,f,view:Object.assign(viewState(),D.cfgView||{})});
- try{await navigator.clipboard.writeText(txt);edStatus(`JSON copiato negli appunti (${txt.length} caratteri): incollalo in Testo per ripristinare f(z) e vista.`)}
- catch(e){const ta=$('ed-txt');ta.value=txt;D.text=txt;D.txtEdit=false;ta.focus();ta.select();edStatus('Appunti non disponibili: il JSON è nella casella e selezionato, copialo con Ctrl+C.')}}
-$('ed-exp').onclick=exportCfg;
-/* ---- Link condiviso: #v=<Base64url del JSON compatto>. Stesso schema del JSON (app, version, f.coeffs, view), senza formula né radici; i parametri di vista hanno 5 cifre significative. Nessuna compressione: ~700-1300 caratteri. ---- */
-const b64u=s=>{let b='';new TextEncoder().encode(s).forEach(c=>b+=String.fromCharCode(c));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
-const unb64u=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new TextDecoder('utf-8',{fatal:true}).decode(u)};
-const sig=x=>typeof x==='number'?Number(x.toPrecision(5)):Array.isArray(x)?x.map(sig):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,sig(v)])):x;
-const SHARE_BASE='https://catsw.github.io/polinomi-fz/Esploratore_di_Polinomi.html';
-async function shareView(){const D=draftCfg('Condividi');if(!D)return;
- const o={app:'polinomi-fz',version:APPV,f:{coeffs:D.K.map((v,k)=>[v,D.KJ[k]])},view:sig(Object.assign(viewState(),D.cfgView||{}))};
- const url=(location.protocol==='file:'?SHARE_BASE:location.href.split('#')[0])+'#v='+b64u(JSON.stringify(o));
- if(await copyTxt(url))edStatus(`Link copiato negli appunti (${url.length} caratteri).`);
- else{const ta=$('ed-txt');ta.value=url;D.text=url;D.txtEdit=false;ta.focus();ta.select();edStatus('Appunti non disponibili: il link è nella casella e selezionato, copialo con Ctrl+C.')}}
-/* 2.9: copia negli appunti con ripiego execCommand (serve in contesti non sicuri, dove navigator.clipboard manca) */
-async function copyTxt(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
- try{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0;pointer-events:none';document.body.appendChild(a);a.focus({preventScroll:true});a.select();a.setSelectionRange(0,t.length);const ok=document.execCommand('copy');a.remove();return !!ok}catch(e){return false}}
-async function shareTop(){if(draft())return shareView();const o={app:'polinomi-fz',version:APPV,f:{coeffs:state.poly.K.map((v,k)=>[v,state.poly.KJ[k]])},view:sig(viewState())},url=(location.protocol==='file:'?SHARE_BASE:location.href.split('#')[0])+'#v='+b64u(JSON.stringify(o)),m=$('lkmsg');let t;
- if(await copyTxt(url))t=`Link copiato negli appunti (${url.length} caratteri).`;else t='Appunti non disponibili, copia il link: '+url;m.textContent=t;m.className='ed-msg';m.hidden=false;m.onclick=()=>{m.hidden=true}}
-$('shr').onclick=shareTop;
-/* apertura da link: applica f(z) e vista senza passare dalla bozza (come una conferma, senza Undo) */
-function loadHash(){const m=/^#v=([A-Za-z0-9_-]+)$/.exec(location.hash);if(!m)return;const msg=$('lkmsg');
- const show=(t,err)=>{msg.textContent=t;msg.className='ed-msg'+(err?' err':'');msg.hidden=false};msg.onclick=()=>{msg.hidden=true};
- try{const r=parseCfg(unb64u(m[1]));if(r.K&&isZeroF(r.K,r.KJ))throw new ParseErr('la funzione è nulla',null);
-  if(r.K){setPoly({K:r.K,KJ:r.KJ},{history:false,source:'legacy:load'});syncHf();fzText();analyze();SB.reset()}
-  if(r.view)applyView(r.view,!!r.K);else if(r.K)autoView();
-  if(r.note)show('Link caricato'+r.note+'.')}
- catch(e){show('Link non valido: '+(e instanceof ParseErr?e.message:'dati non decodificabili ('+e.message+')')+'. Mostrata la vista predefinita.',true)}}
+/* T4.3: persistenza. Fette del registro: «f» (coefficienti, radici a pagine) e «view» (viewState/applyView qui sopra, ordine di applicazione invariato); codec, Esporta, Condividi e link #v= in persist/persist.js (PS = ponte transitorio). */
+registerPersist('f',{version:2,get:()=>fPart(state.poly.K,state.poly.KJ,getAnalysis().groups||[],getAnalysis().lead,true),
+ set:o=>{setPoly({K:o.K,KJ:o.KJ},{history:false,source:'legacy:load'});syncHf();fzText();analyze();SB.reset()}});
+registerPersist('view',{version:2,get:()=>viewState(),set:(o,opts)=>applyView(o,!!(opts&&opts.rebuild))});
+const PS=initPersist({draft,draftCfg,edStatus,isZeroF,autoView:()=>autoView(),
+ textFallback:(D,t,m)=>{const ta=$('ed-txt');ta.value=t;D.text=t;D.txtEdit=false;ta.focus();ta.select();edStatus(m)}});
+const LY=initLayout({size:()=>size(),share:()=>PS.share()});
+const toggleFS=el=>LY.toggleFS(el);
+$('ed-exp').onclick=PS.exportCfg;$('shr').onclick=()=>PS.share();
 /* 2.5: ricostruisce mesh e grafici con la nuova f(z) senza toccare finestra, centro, zoom, quota, offset; la scala verticale (mmax) e quella del grafico di sezione restano quelle di prima, così la variazione di pendenza è visibile. Alla prossima ricostruzione per altri motivi (R, dominio, centro…) la scala torna a seguire i dati. */
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
 const RT=initRootTools({pc,glc,ed:ED,TP:()=>TP,lpms:()=>LPMS,cancelLP:()=>clearTimeout(tLP),dpr:()=>dpr,hz:e=>hz(e),pxu:r=>pxu(r),DQ,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
  drawPlan:()=>drawPlan(),renderPlan:()=>renderPlan(),calc:()=>calc(),texts:()=>texts(),build:()=>build(),drawSurf:()=>drawSurf(),rebuild:()=>rebuild(),full:()=>full(),
- setLv:v=>setLv(v),size:()=>size(),syncPl:()=>syncPl(),syncHf:()=>syncHf(),analyze:()=>analyze(),autoView:()=>autoView(),cplx:(a,b)=>cplx(a,b),toggleFS:w=>toggleFS(w),split:()=>SPLIT});
+ setLv:v=>setLv(v),size:()=>size(),syncPl:()=>syncPl(),syncHf:()=>syncHf(),analyze:()=>analyze(),autoView:()=>autoView(),cplx:(a,b)=>cplx(a,b),toggleFS:w=>toggleFS(w),split:()=>LY.isSplit()});
 
 
 /* ---- «Attiva la spunta» nel box Punto scelto: attiva i bacini di Newton ---- */
@@ -305,41 +246,7 @@ $('st').onclick=()=>{if(path.length>1){state.pl.probe=path[1];probeUpdate()}};$(
 const dive=(x,y,v1,ms)=>{tw={t0:-1,ms,x,y,x0:state.pl.vcx,y0:state.pl.vcy,v0:state.pl.vs,v1}};$('d1').onclick=()=>dive(state.pl.probe[0],state.pl.probe[1],1.5e-3,6000);
 $('fsr').onclick=()=>toggleFS($('wr'));document.addEventListener('fullscreenchange',()=>setTimeout(size,80));
 
-/* Gestione Fullscreen con forzatura landscape solo per mobile. 2.9: con il 50/50 attivo (SPLIT) l'icona di una qualsiasi delle due viste esce dal 50/50. */
-let SPLIT=null;
-function clearSplit(){const g=$('gr');g.classList.remove('split-fs','sp-g','sp-s');SPLIT=null;setTimeout(size,60)}
-function toggleFS(el){
-  if(SPLIT&&el!==document.documentElement)el=$('gr');
-  const isFS = document.fullscreenElement === el || el.classList.contains('is-fullscreen');
-  const isMobile = window.innerWidth <= 900 || ('ontouchstart' in window);
-  if(!isFS){
-    if(el.requestFullscreen){
-      el.requestFullscreen().then(()=>{
-        if(isMobile && screen.orientation && screen.orientation.lock){
-          screen.orientation.lock('landscape').catch(()=>{});
-        }
-      }).catch(()=>{
-        el.classList.add('is-fullscreen');setTimeout(size,60);
-      });
-    }else{
-      el.classList.add('is-fullscreen');setTimeout(size,60);
-    }
-  }else{
-    if(document.exitFullscreen&&document.fullscreenElement){
-      document.exitFullscreen().catch(()=>{});
-    }
-    if(el.classList.contains('is-fullscreen')){el.classList.remove('is-fullscreen');if(SPLIT)clearSplit();else setTimeout(size,60)}
-    if(screen.orientation && screen.orientation.unlock){
-      try{screen.orientation.unlock()}catch(_){}
-    }
-  }
-}
-/* uscita dal 50/50 anche da gesto di sistema (indietro / swipe): il browser chiude il fullscreen senza passare da toggleFS */
-window.addEventListener('resize',()=>{if(SPLIT)setTimeout(size,80)});
-document.addEventListener('fullscreenchange',()=>{if(SPLIT&&document.fullscreenElement!==$('gr')&&!$('gr').classList.contains('is-fullscreen'))clearSplit()});
-
-$('fs3').onclick=()=>toggleFS($('w3'));
-$('fs').onclick=()=>toggleFS(document.documentElement);
+/* T4.4: fullscreen / 50/50 / toolbar mobile in layout/layout.js */
 
 document.addEventListener('fullscreenchange',()=>setTimeout(size,60));
 window.addEventListener('orientationchange',()=>setTimeout(size,60));
@@ -410,7 +317,7 @@ function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il
 $('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
 {const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){hv=null;SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
-PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();loadHash();
+PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();PS.loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
 /* 2.5: etichetta f(z) = apre/chiude il pannello; formula = alterna forma normale e fattorizzata (anche a pannello chiuso) */
@@ -427,12 +334,6 @@ document.querySelectorAll('figcaption').forEach(el=>{const k=[...el.childNodes].
  const w=document.createElement('div'),x=document.createElement('span'),b=document.createElement('button');w.className='capc';x.className='cx';b.type='button';b.className='cib';b.textContent='i';b.title='Mostra tutto il testo';b.setAttribute('aria-label','Mostra tutto il testo');b.setAttribute('aria-expanded','false');
  k[0].before(w);w.append(b,x);k.forEach(n=>x.appendChild(n));b.onclick=()=>{const o=w.classList.toggle('open');b.setAttribute('aria-expanded',o);b.title=o?'Riduci':'Mostra tutto il testo';b.setAttribute('aria-label',b.title)}});
 
-/* ---- 2.9: toolbar mobile (visibile solo su dispositivi touch senza hover, vedi CSS) ---- */
-{const tb=$('mtb'),pin=$('mpin'),slk=$('mslk'),on=b=>b.getAttribute('aria-pressed')==='true',set=(b,v)=>b.setAttribute('aria-pressed',v?'true':'false');
- $('vpre').innerHTML='<b>Ver. '+APPV+'</b> — ';
- pin.onclick=()=>{const v=!on(pin);set(pin,v);tb.classList.toggle('unpinned',!v);pin.title=v?'Toolbar fissata in cima: tocca per sbloccarla (resta visibile solo quando la pagina è scorsa in cima)':'Toolbar sbloccata: scorre con la pagina. Tocca per fissarla in cima';pin.setAttribute('aria-label',v?'Toolbar fissata (tocca per sbloccare)':'Toolbar sbloccata (tocca per fissare)');pin.blur()};
- slk.onclick=()=>{const v=!on(slk);set(slk,v);document.body.classList.toggle('slock',v);slk.blur()};
- $('mshr').onclick=shareTop;
- const split=k=>{if(SPLIT)return;SPLIT=k;$('gr').classList.add('split-fs','sp-'+k);toggleFS($('gr'))};
- $('msg').onclick=()=>{split('g');$('msg').blur()};$('mss').onclick=()=>{split('s');$('mss').blur()};
-}
+/* T4.4 toolbar mobile estratta in layout */
+$('vpre').innerHTML='<b>Ver. '+APPV+'</b> — ';
+

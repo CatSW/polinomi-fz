@@ -105,35 +105,4 @@ figcaption{color:var(--mut);font-size:12.5px;margin-top:5px}figure{margin:0}.stk
 #wp:fullscreen .capc,#wp.is-fullscreen .capc{display:none}
 @media (any-hover:hover) and (min-width:561px){#wp:fullscreen figcaption,#wp.is-fullscreen figcaption{top:auto;bottom:calc(var(--fsm) + var(--fst)/2)}}
 
-/* 2.9: toolbar mobile. Stesso criterio che nasconde la barra «Disposizione» (#ob): dispositivo touch senza hover. Su PC nulla cambia. */
-#mtb,.mobonly{display:none}
-@media (hover:none) and (pointer:coarse){
- .mobonly{display:inline}
- .hd #shr,.hd #rdm{display:none!important}
- #mtb{display:flex;align-items:center;gap:4px;position:sticky;top:env(safe-area-inset-top,0px);z-index:200;padding:6px;background:var(--card);border-bottom:1px solid var(--bd);box-shadow:0 2px 8px rgba(0,0,0,.16)}
- #mtb.unpinned{position:static;box-shadow:none}
- #mtb .msp{flex:1 1 0;min-width:0}
- #mtb #msg,#mtb #mss{padding:0 4px}
- #mtb button,#mtb a{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:34px;min-width:32px;padding:0 6px;font:inherit;font-size:12.5px;line-height:1;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;text-decoration:none;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
- #mtb button svg,#mtb a svg{display:block;flex:none}
- /* nessuno stato hover/focus «appiccicoso» sul touch: lo stato acceso dipende solo da aria-pressed */
- #mtb button:hover,#mtb a:hover{border-color:var(--bd)}
- #mtb button:focus,#mtb a:focus{outline:none}
- #mtb button:focus-visible,#mtb a:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
- #mtb button[aria-pressed=true]{background:color-mix(in srgb,var(--ac) 22%,var(--bg));border-color:var(--ac);color:var(--ac)}
- #mpin svg{transition:transform .15s ease}#mpin[aria-pressed=false] svg{transform:rotate(45deg)}#mpin[aria-pressed=true] svg{fill:currentColor}
- #mslk .lk1{display:block}#mslk .lk2{display:none}#mslk[aria-pressed=true] .lk1{display:none}#mslk[aria-pressed=true] .lk2{display:block}
- /* scroll lock: le tre viste diventano superfici inerti (il tocco passa alla pagina e fa scorrere); non vale a schermo intero */
- body.slock:not(:has(:fullscreen)):not(:has(.is-fullscreen)) :is(#surf,#plan,#planGL,#rl){pointer-events:none}
-}
-@media (max-width:350px){#mtb .mlb{display:none}}
-/* 2.9: schermo intero 50/50 (3D + Gauss oppure 3D + Sezione): stesso meccanismo delle viste singole (Fullscreen API + landscape), contenitore #gr */
-#gr.split-fs:is(:fullscreen,.is-fullscreen){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:0;width:100vw;height:100vh;height:100dvh;max-width:none;margin:0;padding:0;background:var(--bg);position:fixed;top:0;left:0;z-index:99999;overflow:hidden}
-#gr.split-fs:is(:fullscreen,.is-fullscreen)>figure{display:none;margin:0;min-width:0;min-height:0;height:100%;overflow:hidden}
-#gr.split-fs:is(:fullscreen,.is-fullscreen)>figure:nth-child(1),#gr.split-fs.sp-g:is(:fullscreen,.is-fullscreen)>figure:nth-child(2),#gr.split-fs.sp-s:is(:fullscreen,.is-fullscreen)>figure:nth-child(3){display:block}
-#gr.split-fs:is(:fullscreen,.is-fullscreen)>figure:nth-child(n+2){border-left:1px solid var(--bd)}
-#gr.split-fs:is(:fullscreen,.is-fullscreen) figcaption{display:none!important}
-#gr.split-fs:is(:fullscreen,.is-fullscreen) #w3,#gr.split-fs:is(:fullscreen,.is-fullscreen) #wr{height:100%;border:0;border-radius:0}
-#gr.split-fs:is(:fullscreen,.is-fullscreen) #surf,#gr.split-fs:is(:fullscreen,.is-fullscreen) #surfBG,#gr.split-fs:is(:fullscreen,.is-fullscreen) #surfGL{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0}
-#gr.split-fs:is(:fullscreen,.is-fullscreen) #wp .stack{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0}
-#gr.split-fs:is(:fullscreen,.is-fullscreen) #rl{height:100%;aspect-ratio:auto;border:0;border-radius:0}
+/* regole toolbar mobile e 50/50 spostate in css/mobile.css (T4.4) */
