@@ -2,13 +2,13 @@
  * views/plane/plane.js — vista «plane»: piano di Gauss (bacini/colori di fase in WebGL2, griglia, etichette, radici) e servizio di conversione/overlay.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: disegna la base del piano (GL + canvas 2D) e, dopo di essa nello stesso frame, gli overlay registrati con addOverlay(); sostituisce il monkey-patch di drawPlan.
- *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, tf, ticks, itEff, bcols, path, pdot, pre, section);
+ *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, path, pdot, pre, section);
  *   gesti, sonda di Newton, pannello Radici e pannello piano (syncPl) restano nel legacy; draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
  * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: nessuna chiave di stato (state.pl lo scrive ancora il legacy)
  * @emits: nessuno  @listens: nessuno
  * @provides: plane {toComplex, fromComplex, unitPx, addOverlay}  @uses: legacyView (ponte transitorio: controlli Newton, reset di tween e cammino)
  * Persistenza (T4.5): registra la fetta «view.pl» (chiavi newton, plan, probe); fasi: newton-off, newton, piano, sonda.
- * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA)
+ * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), readout (tf, ticks)
  * Id DOM posseduti: wp, plan, planGL (canvas); gli altri id del piano restano nel legacy fino a main.js
  * Export: legacyBridge (transitorio)
  * Test: tests/unit/plane.test.mjs, tests/e2e/plane_e2e.py
@@ -16,12 +16,13 @@
 import {$, registerView, provide, registerPersist, use} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
 import {F as evalF} from '../../core/poly-math.js';
+import {tf, ticks} from '../../text/readout.js';
 import {PH, MK, MKA} from '../../shared/palette.js';
 
 /* ---- ponte transitorio verso il legacy: host (iniettato al mount), dpr (lo fissa il legacy in size()), canvas ---- */
 let H=null,pc=null,glc=null,pg=null,dpr=1;
 const TAU=Math.PI*2,RED='#ff1a1a',OV=[];
-const css=v=>H.css(v),tf=v=>H.tf(v),ticks=(a,b)=>H.ticks(a,b);
+const css=v=>H.css(v);
 const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
 const PMK=()=>state.pl.mode==='dom'&&MK[state.s3.pph]||null;
 

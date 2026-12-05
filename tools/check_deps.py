@@ -32,7 +32,7 @@ MAX_HEADER_LINES = 20
 HEADER_FIELDS = ["Scopo:", "@reads", "@writes", "@emits", "@listens", "@provides", "@uses",
                  "Import:", "Id DOM posseduti", "Export:"]
 
-L0 = {"src/core/poly-math.js", "src/text/poly-text.js", "src/shared/palette.js", "src/views/surface3d/shaders.js"}
+L0 = {"src/core/poly-math.js", "src/text/poly-text.js", "src/text/readout.js", "src/shared/palette.js", "src/views/surface3d/shaders.js"}
 L1 = {"src/core/kernel.js", "src/core/state.js"}
 L3 = {"src/main.js"}
 LEGACY = {"src/legacy.js"}

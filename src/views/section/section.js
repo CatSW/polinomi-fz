@@ -2,13 +2,13 @@
  * views/section/section.js — vista «section»: piano di sezione z(t)=u·(t+i·d) e grafico lungo la sezione (asse reale se d=0, θ=0°).
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: possiede state.sec; disegna Re f, Im f, |f| e arg f lungo la retta, cursore, zoom/pan e pannello di configurazione; serve 3D e piano in sola lettura.
- *   Transitorio (finché plane, surface3d e main.js non sono estratti): legacyBridge e host (css, tf, ticks, fmt, curItems, curHTML, eolFix, drawPlan, drawSurf);
+ *   Transitorio (finché plane, surface3d e main.js non sono estratti): legacyBridge e host (css, eolFix, drawPlan, drawSurf);
  *   resize() è vuoto perché la dimensione dei canvas la fissa ancora il legacy; draw() resta sincrono come drawReal().
  * @reads: poly.K, poly.KJ, poly.version, analisi (radici, estremi reali), s3.R/cx3/cy3, pl.vcx/vcy/vs  @writes: sec.* (SECV, SM, SD, STH, SRE, SIM, SP, rzoom, rx)
  * @emits: nessuno  @listens: nessuno
  * @provides: section {plane, curve3D}  @uses: legacyView (ponte transitorio: checkbox #p-sc)
  * Persistenza (T4.5): registra la fetta «view.sec» (chiavi sectionVisible, section, sectionView); fasi: visibile, vista, sezione.
- * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F, coList, rtsC)
+ * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F, coList, rtsC), readout (tf, ticks, fmt, curItems, curHTML)
  * Id DOM posseduti: wr, rl, rz, rcur, rcur2, ranote, toggle-sec, close-sec, sec-* (sec-panel, sec-A, sec-B, sec-d, sec-dv, sec-th, sec-thv, sec-rs, sec-re, sec-im, sec-mode, sec-tt, sec-msg), sp0-1, sx0-1, sy0-1, vx0-1, vy0-1
  * Export: legacyBridge (transitorio)
  * Test: tests/unit/section.test.mjs
@@ -16,6 +16,7 @@
 import {$, registerView, provide, registerPersist, use} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
 import {F as evalF, coList, rtsC} from '../../core/poly-math.js';
+import {tf, ticks, fmt, curItems, curHTML} from '../../text/readout.js';
 
 let SOV=null;
 const pcur=()=>SOV||state.poly,rtcur=()=>SOV?SOV.RT:getAnalysis().roots,cxcur=()=>SOV?SOV.CX:getAnalysis().crit.realExtrema;
@@ -23,7 +24,7 @@ const pcur=()=>SOV||state.poly,rtcur=()=>SOV?SOV.RT:getAnalysis().roots,cxcur=()
 /* ---- ponte transitorio verso il legacy: host (iniettato al mount), dpr (lo fissa il legacy in size()), costanti duplicate da unificare in shared/palette ---- */
 let H=null,rl=null,rg=null,dpr=1;
 const TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c';
-const css=v=>H.css(v),tf=v=>H.tf(v),ticks=(a,b)=>H.ticks(a,b),fmt=c=>H.fmt(c),curItems=(x,y,f,tz)=>H.curItems(x,y,f,tz),curHTML=a=>H.curHTML(a),eolFix=e=>H.eolFix(e);
+const css=v=>H.css(v),eolFix=e=>H.eolFix(e);
 const F=(x,y)=>{const p=SOV||state.poly;return evalF(p.K,p.KJ,x,y)};
 let RG=null,RTZ=0,RCP=null,RMB=.75,_modb='',RH2=0;
 

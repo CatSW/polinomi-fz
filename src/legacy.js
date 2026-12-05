@@ -1,6 +1,7 @@
 import {initEditor} from './editor/editor.js';
 import {initRootTools} from './tools/root-tools.js';
 import {F as evalF} from './core/poly-math.js';
+import {ticks,tf,cP,curItems,curHTML,fmt} from './text/readout.js';
 import {ok,hsl,PH,MK,OI} from './shared/palette.js';
 import {legacyBridge as S3} from './views/surface3d/surface3d.js';
 import {initPanel} from './views/surface3d/panel.js';
@@ -26,7 +27,7 @@ Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
 Object.assign(state.pl,{probe:[.55,.85],vcx:0,vcy:0,vs:1.8});
 let ci=0;
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
-mountView('plane',$('wp'),{state,host:{css:v=>css(v),tf:v=>tf(v),ticks:(a,b)=>ticks(a,b),itEff:()=>ITeff(),bcols:()=>bcols(),path:()=>path,pdot:()=>pdot,pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u)}});
+mountView('plane',$('wp'),{state,host:{css:v=>css(v),itEff:()=>ITeff(),bcols:()=>bcols(),path:()=>path,pdot:()=>pdot,pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u)}});
 mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>setLv(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
 /* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). Restano nel legacy drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D) e refCirc. */
 const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m);
@@ -96,28 +97,12 @@ const setGL3=(on,why)=>{$('w3').classList.toggle('nogl3d',!on);$('cap3g').textCo
 /* import() del ripiego Canvas 2D solo se manca WebGL2 (o il contesto è perso); a caricamento finito ridisegna */
 function loadFB(){if(FB||fbP)return;fbP=import('./views/surface3d/fallback2d.js').then(m=>{FB=m;fbP=null;drawSurf()}).catch(e=>{fbP=null;console.error('fallback 2D non caricato',e)})}
 
-const ticks=(a,b)=>{const r=(b-a)/5,m=Math.pow(10,Math.floor(Math.log10(r))),s=(r/m<2?1:r/m<5?2:5)*m,o=[];for(let v=Math.ceil(a/s)*s;v<=b+s*1e-9;v+=s)o.push(Math.abs(v)<s*1e-9?0:v);return o};
-const tf=v=>String(+v.toPrecision(3)).replace('-','−');
-/* lettura del cursore (1.5; Re f e Im f dalla 1.6; pannello sovrapposto a schermo intero dalla 1.7, alimentato da questa stessa funzione), uguale nel piano di Gauss e nella sezione: z, |z|, arg z, Re f(z), Im f(z), |f(z)|, arg f(z). arg z in (−180°,180°]; arg f(z) in [0°,360°) come nel grafico della fase,
-   «non definita» se |f| ≤ tz. Ogni voce è non divisibile: a capo solo tra una voce e l'altra. Valori e formati numerici invariati (5 cifre significative, angoli a 2 decimali). */
-const TINY=1e-4;
-/* 2.1: solo visualizzazione. Max 5 cifre (zeri inclusi, segno e punto esclusi), punto decimale, nessun separatore; 0<|v|<1e-4 → «≈0», zero esatto → «0»; ≥ 1e5 → notazione scientifica a 3 cifre significative (1.53e32). Il calcolo resta in doppia precisione. */
-function cP(v){if(v===0)return'0';const a=Math.abs(v),sg=v<0?'-':'';if(a<TINY)return'≈0';
- const sci=()=>sg+a.toExponential(2).replace('e+','e');if(a>=1e5)return sci();
- let d=a<1?4:5-(Math.floor(Math.log10(a))+1),t=a.toFixed(d);const il=t.split('.')[0].length;if(il+(d>0?d:0)>5){d=Math.max(0,5-il);t=a.toFixed(d)}
- return +t>=1e5?sci():sg+t}
-const ang1=d=>{const t=d.toFixed(1);return +t===0?'0.0':t};
-function curItems(x,y,f,tz){const m=Math.hypot(f[0],f[1]);if(!isFinite(m))return null;let a='non definita';
- if(m>tz){let d=Math.atan2(f[1],f[0])*180/Math.PI;if(d<0)d+=360;a=ang1(d);if(+a>=360)a='0.0';a+='°'}
- return[`z = ${cP(x)} ${y<0&&Math.abs(y)>=TINY?'−':'+'} ${cP(Math.abs(y))}i`,`|z| = ${cP(Math.hypot(x,y))}`,`arg z = ${ang1(Math.atan2(y,x)*180/Math.PI)}°`,`Re f(z) = ${cP(f[0])}`,`Im f(z) = ${cP(f[1])}`,`|f(z)| = ${cP(m)}`,`arg f(z) = ${a}`]}
-const curHTML=a=>'Cursore: '+a.map((t,i)=>`<span class="it">${t}${i<a.length-1?'<span class="sp">&nbsp;·</span>':''}</span>`).join(' ');
 /* 1.8: il «·» finale di una riga che va a capo viene nascosto (visibility: la larghezza resta, quindi l'a capo non cambia); vale per tutte le presentazioni del readout */
 function eolFix(el){if(!el||el.offsetParent===null)return;const it=el.querySelectorAll('.it');for(let i=0;i<it.length-1;i++){const sp=it[i].querySelector('.sp');if(sp)sp.style.visibility=it[i+1].offsetTop>it[i].offsetTop+2?'hidden':''}}
 const eolAll=()=>{eolFix($('chipv'));eolFix($('rcur'));eolFix($('rcur2'))};
 const CUR_GH=curHTML(['z = -1.53e32 − 1.53e32i','|z| = 1.53e32','arg z = -179.9°','Re f(z) = -1.53e32','Im f(z) = -1.53e32','|f(z)| = 1.53e32','arg f(z) = non definita']);
 let fsDown=!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
 function drawPlan(){PB.drawPlan()}
-const fmt=c=>c[1]===0?c[0].toFixed(3):`${c[0].toFixed(3)} ${c[1]<0?'−':'+'} ${Math.abs(c[1]).toFixed(3)}i`;
 /* 2.2: pannello Radici, solo rappresentazione. Al massimo 4 decimali (gradi: 1), zeri finali eliminati, «-0» mai mostrato; il calcolo resta in doppia precisione. */
 const nT=(v,d=4)=>{let t=+v.toFixed(d);if(t===0)t=0;return String(t)};
 const cplx=(x,y)=>`${nT(x)} ${y<0&&nT(y)!=='0'?'−':'+'} ${nT(Math.abs(y))}i`;
@@ -273,7 +258,7 @@ for(const i of['pl-vi','pl-vi2'])$(i).onclick=()=>{vistaIntera();syncPl()};
 /* 2.4: pagine «Generale» / «Newton»; all'apertura si mostra «Newton» se i bacini sono attivi, altrimenti «Generale» */
 function plPage(n){document.querySelectorAll('#pl-seg button').forEach(x=>x.setAttribute('aria-checked',x.dataset.plb===String(n)));document.querySelectorAll('#plan-panel [data-plp]').forEach(d=>d.hidden=d.dataset.plp!==String(n))}
 document.querySelectorAll('#pl-seg button').forEach(b=>b.onclick=()=>plPage(b.dataset.plb));
-mountView('section',$('wr'),{state,host:{css:v=>css(v),tf:v=>tf(v),ticks:(a,b)=>ticks(a,b),fmt:c=>fmt(c),curItems:(x,y,f,tz)=>curItems(x,y,f,tz),curHTML:a=>curHTML(a),eolFix:e=>eolFix(e),drawPlan:()=>drawPlan(),drawSurf:()=>drawSurf()}});
+mountView('section',$('wr'),{state,host:{css:v=>css(v),eolFix:e=>eolFix(e),drawPlan:()=>drawPlan(),drawSurf:()=>drawSurf()}});
 $('toggle-plan').onclick=()=>{const p=$('plan-panel');if(p.classList.contains('open'))p.classList.remove('open');else{plPage($('bn').checked?2:1);p.classList.add('open');syncPl()}};$('close-plan').onclick=()=>$('plan-panel').classList.remove('open');
 $('it').oninput=e=>{state.pl.IT=+e.target.value;$('itv').textContent=state.pl.IT;renderPlan()};
 /* didascalie: dipendono dalla modalità Bacini di Newton */

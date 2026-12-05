@@ -51,7 +51,7 @@ def serve():
     class H(http.server.SimpleHTTPRequestHandler):
         def __init__(s, *a, **k): super().__init__(*a, directory=str(ROOT), **k)
         def log_message(s, *a): pass
-    srv = socketserver.TCPServer(('127.0.0.1', 0), H); srv.allow_reuse_address = True
+    socketserver.ThreadingTCPServer.daemon_threads = True; srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), H); srv.allow_reuse_address = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, srv.server_address[1]
 

@@ -15,6 +15,7 @@ src/
     poly-math.js                  9   PURO: F, coList, effDeg, rtsC, groupRoots, expandPages, flatten, scalarMult
   text/
     poly-text.js                  9   PURO: parsePoly, polyText, fmtCoef, normHTML, factStr, ParseErr
+    readout.js                    3   PURO: tf, ticks, fmt, cP, ang1, curItems, curHTML (formati numerici e lettura del cursore)
   shared/
     palette.js                    6   PURO: angolo→colore, tre palette, chunk GLSL condiviso (MKA)
   views/
@@ -56,6 +57,7 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 | `state` | `state.poly`, analisi, storico | `kernel`, `poly-math` | `state, setPoly, patch, getAnalysis, history` |
 | `poly-math` | algebra | — | funzioni pure |
 | `poly-text` | testo↔polinomio | `poly-math` | funzioni pure |
+| `readout` | formati numerici, lettura del cursore | — | funzioni pure |
 | `palette`, `shaders` | colori, GLSL | — | dati/funzioni pure |
 | `surface3d` | `state.s3`, GL, mesh | `kernel, state, palette, shaders` | vista `surface3d`, servizio `surface3d` (pick) |
 | `plane` | `state.pl`; fetta `view.pl` | `kernel, state, palette, poly-math` | vista `plane`, `addOverlay`, `toComplex`; fetta `view.pl` |
@@ -65,7 +67,7 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 | `persist` | schema (nessuna chiave di stato: usa le fette `f` e `view.*`) | `kernel, poly-math, poly-text` | servizio `persist` (`exportConfig, applyConfig, share, viewState, applyView, normView, parseCfg, exportCfg, loadHash`); ordine di applicazione `VIEW_SEQ`; evento `view:applied`; messaggi link via `ui:message area:link` |
 | `layout` | `state.ui.fs/mobile/scrollLock`; fetta `view.ui` | `kernel, state` | servizio `layout` (`toggleFS, clearSplit`); mostra `#lkmsg` per `area:link`; fetta `view.ui` (usa `legacyView` finché `#gl` è nel legacy) |
 
-**Regola dei livelli** (verificata da `tools/check_deps.py`): L0 puri (`poly-math, poly-text, palette, shaders`) non importano nulla di L1/L2; L1 = `kernel, state`; L2 = moduli di funzione, che importano solo L0/L1 e **mai un altro L2** (si parlano con eventi e servizi); L3 = `main.js`. Eccezione: `import()` dinamico del fallback 2D.
+**Regola dei livelli** (verificata da `tools/check_deps.py`): L0 puri (`poly-math, poly-text, readout, palette, shaders`) non importano nulla di L1/L2; L1 = `kernel, state`; L2 = moduli di funzione, che importano solo L0/L1 e **mai un altro L2** (si parlano con eventi e servizi); L3 = `main.js`. Eccezione: `import()` dinamico del fallback 2D.
 
 ## Convenzioni dei moduli
 

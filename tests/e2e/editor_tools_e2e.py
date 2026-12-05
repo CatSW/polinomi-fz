@@ -36,7 +36,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 def serve():
-    srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
+    socketserver.ThreadingTCPServer.daemon_threads = True  # il browser apre connessioni parallele/inattive: un server a thread singolo si blocca
+    srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
