@@ -2,16 +2,16 @@
  * views/plane/plane.js — vista «plane»: piano di Gauss (bacini/colori di fase in WebGL2, griglia, etichette, radici) e servizio di conversione/overlay.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: disegna la base del piano (GL + canvas 2D) e, dopo di essa nello stesso frame, gli overlay registrati con addOverlay(); sostituisce il monkey-patch di drawPlan.
- *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl, vistaIntera, chip, markTouch);
- *   il pannello Radici e l'orchestrazione di syncPl restano nel legacy; qui sono il pannello del piano (specchio dei controlli, pagine, apertura), la sonda di Newton (cammino, #probe, st/rs/d1, tween) e i gesti sul canvas (mouse, tocco, rotellina); draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
- * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (sonda, pan, zoom, tween)
+ *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl, vistaIntera, chip, markTouch, più build, full, rebuild per i controlli, T5.1c3; spariscono in T5.1e);
+ *   il pannello Radici e l'orchestrazione di syncPl restano nel legacy; qui sono il pannello del piano (specchio dei controlli, pagine, apertura), la sonda di Newton (cammino, #probe, st/rs/d1, tween) i gesti sul canvas (mouse, tocco, rotellina) e, dal T5.1c3, i controlli della modalità Newton bn, it, pb, c (pp è di panel.js); draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
+ * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (sonda, pan, zoom, tween), pl.mode/IT/pbs, s3.cont (controlli)
  * @emits: nessuno  @listens: DOM (pointer*, wheel, contextmenu sul canvas #plan)
  * @provides: plane {toComplex, fromComplex, unitPx, addOverlay, addPointerHandler, touches, cancelLongPress, longPressMs, longPressPx}  @uses: legacyView (ponte transitorio: controlli Newton, sec.rx)
  * Persistenza (T4.5): registra la fetta «view.pl» (chiavi newton, plan, probe); fasi: newton-off, newton, piano, sonda.
  * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
- * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1, plan-panel, toggle-plan, close-plan, pl-* (tranne quelli di root-tools: pl-pick, pl-mv, pl-del, pl-delnote); gli altri id del piano restano nel legacy fino a main.js
+ * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1, bn, it, itv, pb, c, plan-panel, toggle-plan, close-plan, pl-* (tranne quelli di root-tools: pl-pick, pl-mv, pl-del, pl-delnote); gli altri id del piano restano nel legacy fino a main.js
  * Export: legacyBridge (transitorio)
- * Test: tests/unit/plane.test.mjs, tests/e2e/plane_e2e.py
+ * Test: tests/unit/plane.test.mjs, tests/unit/plane-controls.test.mjs, tests/e2e/plane_e2e.py, tests/e2e/newton_controls_e2e.py
  */
 import {$, registerView, provide, registerPersist, use} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
@@ -209,7 +209,15 @@ const service={
  touches(){return TP},cancelLongPress(){clearTimeout(tLP)},longPressMs(){return LPMS},longPressPx(){return LPPX}
 };
 
-function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe();bindGestures();bindPanel()}
+/* ---- controlli della modalità Newton (T5.1c3): bn (modalità), it (iterazioni), pb (palette dei bacini), c (bande di |f|); pp (palette di fase) è di panel.js.
+   Assegnati al mount come le vecchie righe del legacy (prima di capt, che il legacy aggancia a bn con addEventListener) ---- */
+function bindControls(){const on=(id,t,fn)=>{const e=$(id);if(e)e[t]=fn};
+ on('bn','onchange',e=>{state.pl.mode=e.target.checked?'new':'dom';const nw=state.pl.mode==='new';for(const i of['it','pb','d1','st','rs'])$(i).disabled=!nw;$('pp').disabled=nw;$('c').disabled=nw;H.rebuild()});
+ on('pb','onchange',e=>{state.pl.pbs=e.target.value;H.build();H.full()});
+ on('c','onchange',e=>{state.s3.cont=e.target.checked;H.renderPlan()});
+ on('it','oninput',e=>{state.pl.IT=+e.target.value;$('itv').textContent=state.pl.IT;H.renderPlan()})}
+
+function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe();bindGestures();bindPanel();bindControls()}
 
 
 /* ---- persistenza (T4.5): fetta «view.pl»; i controlli di Newton, il tween e il cammino della sonda sono ancora del legacy (legacyView) ---- */

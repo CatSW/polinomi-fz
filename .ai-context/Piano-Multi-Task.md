@@ -565,11 +565,15 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
 | T5.1b2 | gesti sul piano in `plane`; `root-tools` con `addPointerHandler` (regola 7 del contratto) | R3 | fatto |
 | T5.1b3 | pannello del piano (`plan-panel`, specchi `pl-*`, pagine, apertura) in `plane` | R2 | fatto |
 | T5.1c1 | scala R e quota in `panel.js`, servizio `panel3d`; controlli `r`, `lv`, `fit`, `s1`, `pl-r`/`pl-rn`/`pl-rl` | R3 | fatto |
-| T5.1c2 | altri controlli della barra 3D | R2 | consegnato (da verificare e committare) |
+| T5.1c2 | altri controlli della barra 3D | R2 | fatto |
 | T5.1c3 | controlli della modalità Newton | R2 | da fare |
+| T5.1c4 | distribuzione solo http: rimozione di make_standalone, controllo del case, `.nojekyll`, istruzioni di esecuzione locale | R1 | da fare |
 | T5.1d | disegno 2D sul 3D, qualità dinamica, colori | R2 | da fare |
 | T5.1e | `main.js` e rimozione del legacy | R3 | da fare |
 | T5.1f | preset a sorgente unica, standalone, test, Changelog 3.0, README/Guida, `APPV` | R2 | da fare |
+
+**Nota di revisione (aggiunta 2026-12-06, distribuzione)**
+L'app si distribuisce solo via http: GitHub Pages; in locale `python -m http.server 8000` dalla radice. Lo standalone monolitico non è più un obiettivo. Criterio di chiusura di T5.1: `src/legacy.js` rimosso, `check_deps.py` verde (incluso il controllo del case), 2.9 e 3.0 equivalenti sui golden, documentazione, `APPV = 3.0`.
 
 ---
 
@@ -595,6 +599,17 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
   - `plane.js` ha oggi ~27 KB: se lo spostamento supera il limite del modulo, i controlli vanno in `views/plane/controls.js` (stessa fetta, L2) e non in `plane.js`.
 - **Verifica**: come T5.1c2, con attenzione a `plane_e2e.py`, `root_tools_e2e.py`, `editor_tools_e2e.py`.
 
+### T5.1c4 - Distribuzione solo http (R1)
+- **Prima di scrivere**: nuova sessione con context-request. File da leggere: `tools/check_deps.py`, `Documentation/Changelog.md`, `.gitignore`, `Esploratore_di_Polinomi.html`, `README`, i file della Guida del prodotto, `SOLUTION_GOVERNANCE.md`, `module-map.md`, più `ls.txt` e questo comando da `.turbo-ai`:
+  `rg -n -i "make_standalone|standalone|dist/|file://" .. -g "!tests/baseline/**" -g "!tests/golden/**" -g "!.git/**" -g "!.ai-context/Piano-Multi-Task.md" | Set-Clipboard -PassThru`
+- **Cosa**:
+  - Rimuovere `tools/make_standalone.py` e ogni riferimento: riga di governance, righe di `module-map.md` (strutture, sottoinsieme ES, S1, S11), `dist/` nel `.gitignore`.
+  - `check_deps.py`: per ogni import relativo in `src/`, ogni `src`/`href` dell'entry e ogni `fetch`/`import()` con stringa letterale, il percorso deve coincidere **esattamente** (case incluso) con una voce di `git ls-files`; errore anche per due file che differiscono solo per il case. Si confronta con l'indice git e non con il disco: su Windows con `core.ignorecase=true` un rinomino di sole maiuscole non viene registrato, e Pages serve il nome vecchio.
+  - Aggiungere `.nojekyll` alla radice, se manca.
+  - README: sezione «Eseguire in locale» (se scarichi lo ZIP: estrai mantenendo le cartelle, `python -m http.server 8000` dalla cartella, apri `http://localhost:8000/Esploratore_di_Polinomi.html`, non aprire con doppio clic perché da `file://` non parte). Guida del prodotto: solo se oggi parla di file o uso offline.
+  - Governance aggiornata. Il Changelog non si tocca: la sezione 3.0 si scrive in T5.1f.
+- **Decisione D1**: messaggio per chi apre da `file://` (oggi pagina bianca). Uno `<script>` classico di poche righe nell'entry lo risolve, ma è una novità visibile. Io lo farei.
+
 ### T5.1d - Disegno 2D sul 3D, qualità dinamica e colori (R2)
 - **Rischio**: R2.
 - **Obiettivo**: fuori dal legacy `drawSurf2D` (fasi bg/fg), `refCirc`, `setGL3`, `loadFB`, `DQ` (qualità dinamica) e gli helper di colore `PALTIP`, `bcols`, `pcol`, `colorAt`.
@@ -613,8 +628,15 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
 
 ### T5.1f - Chiusura di T5.1 (R2)
 - **Rischio**: R2.
-- **Obiettivo**: passi 2-8 del T5.1 originale: lint e `check_deps.py` finali; standalone finale funzionante (`tools/make_standalone.py` oggi non risolve import statici né `fetch`: va esteso, o i preset incorporati in fase di build); test unit che leggono `src/legacy.js` aggiornati o rimossi; preset a sorgente unica (`data/presets.json` letto da `editor.js`, rimosse `PRE`/`TIP`, test di allineamento che diventa test di forma); Changelog con sezione 3.0 («suddivisione interna in moduli, nessuna modifica funzionale»; le correzioni di T5.2 in una sezione «Correzioni» separata); README e Guida (solo prodotto); `APPV` e version string a 3.0.
-- **Fuori scope esplicito**: nessuna nuova funzionalità; non toccare i golden 2.9.
+- **Obiettivo**: lint e `check_deps` finali; test unit che leggono `src/legacy.js` aggiornati o rimossi; preset a sorgente unica; Changelog 3.0; README e Guida (solo prodotto); `APPV` e version string a 3.0.
+- **Rimosso**: lo standalone finale e l'estensione di `make_standalone.py`.
+- **Decisione D2**: preset in `data/presets.js` con export nominali `PRE`/`TIP` (consigliato: sincrono, nessun `fetch`, rientra nel sottoinsieme ES, importabile da `node --test`) oppure `data/presets.json` letto con `fetch` (avvio asincrono e un caso di errore in più).
+- **Testo Changelog 3.0**:
+  ## [3.0] — AAAA-MM-GG
+  Suddivisione interna in moduli, nessuna modifica funzionale.
+  ### Modificato
+  - L'applicazione è formata da più file e va servita via http(s): si usa dall'indirizzo pubblicato oppure in locale con un piccolo server (vedi README). Non si apre più con doppio clic da `file://`; l'HTML singolo delle versioni 2.x resta valido.
+  - Formato JSON e link condivisi invariati: file e link 2.x si caricano.
 
 ---
 
@@ -622,7 +644,6 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
 - `tests/e2e/*.py`: tutti usano `ThreadingTCPServer` (il server a thread singolo causava timeout casuali di avvio pagina). `persist_e2e.py` impiega ~115 s anche così: non è un difetto, ha attese reali.
 - Il bundler non segnala file richiesti ma assenti (`src/main.js` non esiste ancora): controllare sempre che ogni percorso richiesto sia nel bundle.
 - Procedura per ogni sotto-task: context-request → context-out → ZIP `FromLlm-<id>.zip` con file modificati e script `.turbo-ai/temp/FromLlm-<id>-verify.py` → `ToLlm.txt` → commit `[PFZ-<id>]`.
-- Prossimo task da avviare in nuova sessione: **T5.1c3** (dopo verde e commit di T5.1c2). 
 </next_task>
 ---
 

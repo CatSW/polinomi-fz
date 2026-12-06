@@ -23,11 +23,11 @@ src/
     surface3d/
       surface3d.js               26   mesh CPU, camera, pipeline WebGL2, luci, pick, offset verticale
       shaders.js                  9   PURO: sorgenti GLSL (VSM/FSM, VSL/FSL, VSW/FSW)
-      panel.js                   16   pannello a 3 pagine, scala R e quota (servizio panel3d), controlli della barra (r/lv/fit/s1, h/dm/hf/up/l/a/an/rc), syncHf, qualità, gesti 3D (rotazione, pinch, pan)
+      panel.js                   16   pannello a 3 pagine, scala R e quota (servizio panel3d), controlli della barra (r/lv/fit/s1, h/dm/hf/up/l/a/an/rc), fase di colore pp/p-pp (T5.1c3), syncHf, syncPp, qualità, gesti 3D (rotazione, pinch, pan)
       panel.html / panel.css      6/5
       fallback2d.js               8   drawSurf2D + refCirc, import() solo senza WebGL2
     plane/
-      plane.js                   17   GL bacini, etichette, overlay, servizio plane (T3.2); sonda di Newton (cammino, #probe, st/rs/d1, tween) dal T5.1b1; gesti (mouse, tocco, rotellina) e `addPointerHandler` dal T5.1b2; pannello del piano (specchio dei controlli, pagine, apertura) dal T5.1b3; resta nel legacy l'orchestrazione di `syncPl` (p-pp, hook di root-tools)
+      plane.js                   17   GL bacini, etichette, overlay, servizio plane (T3.2); sonda di Newton (cammino, #probe, st/rs/d1, tween) dal T5.1b1; gesti (mouse, tocco, rotellina) e `addPointerHandler` dal T5.1b2; pannello del piano (specchio dei controlli, pagine, apertura) dal T5.1b3; controlli della modalità Newton `bn`/`it`/`pb`/`c` dal T5.1c3; resta nel legacy l'orchestrazione di `syncPl` (chiama `panel3d.syncPp()` e `PB.syncPanel()`, più l'hook di root-tools)
       plane.html                  —   non creato: il markup resta nell'HTML di entry fino a main.js (come section)
     section/
       section.js                 21   stato e disegno sezione/asse reale, servizio di lettura per 3D e piano
@@ -62,8 +62,8 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 | `newton` | passo di Newton, cammino della sonda, testi | `poly-math` | funzioni pure |
 | `palette`, `shaders` | colori, GLSL | — | dati/funzioni pure |
 | `surface3d` | `state.s3`, GL, mesh | `kernel, state, palette, shaders` | vista `surface3d`, servizio `surface3d` (pick) |
-| `panel3d` (panel.js) | `state.s3` (scala, quota, camera, centro) | `kernel, state, surface3d` | servizio `panel3d` (scala R e quota, `syncHf`), fetta `view.s3` |
-| `plane` | `state.pl`; fetta `view.pl` | `kernel, state, palette, poly-math, readout, newton` | vista `plane`, `addOverlay`, `toComplex`; fetta `view.pl` |
+| `panel3d` (panel.js) | `state.s3` (scala, quota, camera, centro) | `kernel, state, surface3d` | servizio `panel3d` (scala R e quota, `syncHf`, `syncPp`), fetta `view.s3` |
+| `plane` | `state.pl`; controlli `bn`/`it`/`pb`/`c`; fetta `view.pl` | `kernel, state, palette, poly-math, readout, newton` | vista `plane`, `addOverlay`, `toComplex`; fetta `view.pl` |
 | `section` | `state.sec`; fetta `view.sec` | `kernel, state` | vista `section`, servizio `section` (curva 3D, piano); fetta `view.sec` |
 | `editor` | bozza; fetta `f` | `kernel, state, poly-math, poly-text` | servizio `editor` (`isOpen`, `stageRoot`); fetta di persistenza `f` |
 | `root-tools` | `state.ui.tool` | `kernel, state` + servizi `plane` (incl. `addPointerHandler`), `editor` | strumenti `pick/move/delete` |

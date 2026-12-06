@@ -4,12 +4,12 @@
  * Scopo: collega i controlli p-* del pannello (Vista, Dettaglio, Qualità) e i gesti di mouse/tocco su #surf (rotazione, zoom, pizzico, pan con tasto destro/Maiusc/pressione lunga, pick).
  *   Dal T5.1c1 contiene anche la scala R (rScale, rSync, setRv, rTog), la quota (setLv), i controlli r, lv, fit, s1 e le copie pl-r/pl-rn/pl-rl del piano, esposti come servizio «panel3d».
  *   Dal T5.1c2 anche i controlli della barra h, dm, hf, up, l, a, an, rc e syncHf (coefficienti non reali); i servizi full, fullLv, rebuild arrivano da host.
- *   Resta nel legacy il cablaggio di p-pp, p-sc e Ctrl+R (condivisi col pannello del piano o globali).
- * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/gfx/yoff, pl.probe (via ponte)
+ *   Dal T5.1c3 anche pp (fase di colore, s3.pph) con la copia p-pp e syncPp. Resta nel legacy il cablaggio di p-sc e Ctrl+R (condivisi col pannello del piano o globali).
+ * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/pph/gfx/yoff, pl.probe (via ponte)
  * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
- * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR, syncHf}  @uses: legacyView (ponte transitorio: ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, touchAge, markTouch, costanti)
+ * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR, syncHf, syncPp}  @uses: legacyView (ponte transitorio: ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, syncPl, touchAge, markTouch, costanti)
  * Import: kernel ($, registerPersist, provide, use), state (state, getAnalysis), surface3d (legacyBridge, transitorio)
- * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), h, hv, dm, hf, up, l, a, an, rc (barra), surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
+ * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), h, hv, dm, hf, up, l, a, an, rc, pp (barra), p-pp, surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
  * Persistenza (T4.5): registra la fetta «view.s3» (chiavi R, level, height, offset, domain, halfPlane, aboveLevel, phasePalette, bands, logHeight, realCurves3D, autoRotate, animate, graphics, camera, center3D); fasi: centro, range, dominio, barra, altezza, grafica, quota.
  * Export: initPanel(host) -> {cenSync, syncWire, initQuality, dragging, takePanDirty}
  * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
@@ -30,7 +30,9 @@ const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value
 /* metà piano non disponibile con coefficienti non reali (T5.1c2): chiamato dal legacy (avvio, editor, root-tools) finché non c'è main.js */
 const hasIm=()=>state.poly.KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
-provide('panel3d',{setR:setRv,setLevel:setLv,rScale,rSync,toggleScale:rTog,clampR:clR,syncHf});
+/* specchio p-pp di pp (valore e stato disabilitato): lo chiama syncPl del legacy, come prima faceva inline (T5.1c3) */
+const syncPp=()=>{const q=$('p-pp'),o=$('pp');if(q.value!==o.value)q.value=o.value;q.disabled=o.disabled};
+provide('panel3d',{setR:setRv,setLevel:setLv,rScale,rSync,toggleScale:rTog,clampR:clR,syncHf,syncPp});
 
 export function initPanel(h){
  hostP=h;
@@ -75,6 +77,10 @@ export function initPanel(h){
  $('a').onchange=e=>{state.s3.auto=e.target.checked;$('p-a').checked=state.s3.auto};
  $('an').onchange=e=>{state.s3.anim=e.target.checked;$('p-an').checked=state.s3.anim};
  $('rc').onchange=e=>{state.s3.showR=e.target.checked;$('p-rc').checked=state.s3.showR;drawSurf()};
+
+ /* ---- fase di colore (T5.1c3): pp aggiorna s3.pph e ricostruisce; p-pp lo inoltra a pp con un evento e risincronizza gli specchi (syncPl dell'host) ---- */
+ $('pp').onchange=e=>{state.s3.pph=e.target.value;build();h.full()};
+ $('p-pp').onchange=e=>{const o=$('pp');o.value=e.target.value;o.dispatchEvent(new Event('change',{bubbles:true}));h.syncPl()};
 
  /* ---- quota, altezza, dominio, metà piano, sopra la quota, altezza logaritmica, rotazione, anima, curve reali (copie nel pannello) ---- */
  $('p-lv').oninput=e=>{setLv(+e.target.value);h.fullLv()};

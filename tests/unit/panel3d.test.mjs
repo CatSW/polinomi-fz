@@ -1,5 +1,5 @@
 /**
- * tests/unit/panel3d.test.mjs — test del servizio «panel3d» di views/surface3d/panel.js (scala R, quota, controlli r/lv/fit/s1, controlli della barra, syncHf, fetta view.s3) senza DOM reale.
+ * tests/unit/panel3d.test.mjs — test del servizio «panel3d» di views/surface3d/panel.js (scala R, quota, controlli r/lv/fit/s1, controlli della barra, syncHf, fase di colore pp/p-pp, fetta view.s3) senza DOM reale.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Esecuzione: node --test tests/unit/panel3d.test.mjs
  */
@@ -24,10 +24,10 @@ Object.assign(state.s3, {R: 2, hs: 1, yoff: 0, lv: 1, cx3: 0, cy3: 0, half: fals
 const P = use('panel3d');
 const log = [];
 const host = {CLIM: 1e6, LPMS: 450, LPPX: 10, full: () => log.push('full'), fullLv: () => log.push('fullLv'), rebuild: () => log.push('rebuild'),
-  resetView: () => log.push('resetView'), touchAge: () => 1e9, markTouch() {}};
+  resetView: () => log.push('resetView'), syncPl: () => log.push('syncPl'), touchAge: () => 1e9, markTouch() {}};
 
 test('panel3d: il servizio esiste dal caricamento del modulo, setR prima di initPanel lancia', () => {
-  assert.deepEqual(Object.keys(P).sort(), ['clampR', 'rScale', 'rSync', 'setLevel', 'setR', 'syncHf', 'toggleScale']);
+  assert.deepEqual(Object.keys(P).sort(), ['clampR', 'rScale', 'rSync', 'setLevel', 'setR', 'syncHf', 'syncPp', 'toggleScale']);
   assert.throws(() => P.setR(2), /initPanel non ancora chiamato/);
   initPanel(host);
 });
@@ -114,6 +114,27 @@ test('syncHf: con coefficienti non reali spegne e disabilita «metà piano», al
   assert.match(els.hf.title, /coefficienti non reali/); assert.equal(els['p-hf'].title, els.hf.title);
   setPoly({K: [0, -3, 0, 1, 0, 0, 0, 0, 0], KJ: Array(9).fill(0)}, {source: 'test'}); P.syncHf();
   assert.equal(els.hf.disabled, false); assert.equal(els['p-hf'].disabled, false); assert.equal(els.hf.title, '');
+});
+
+test('fase di colore: pp aggiorna s3.pph e ricostruisce; p-pp lo inoltra a pp con un evento e chiama syncPl', () => {
+  const sp = S3.build; S3.build = () => log.push('build');
+  try {
+    log.length = 0; els.pp.onchange({target: {value: 'gy'}}); assert.equal(state.s3.pph, 'gy'); assert.deepEqual(log, ['build', 'full']);
+    log.length = 0; els.pp.dispatchEvent = ev => log.push('ev:' + ev.type);
+    els['p-pp'].onchange({target: {value: 'rb'}}); assert.equal(els.pp.value, 'rb'); assert.deepEqual(log, ['ev:change', 'syncPl']);
+  } finally { S3.build = sp; delete els.pp.dispatchEvent; }
+});
+
+test('syncPp: p-pp segue valore e stato disabilitato di pp', () => {
+  els.pp.value = 'oi'; els.pp.disabled = true; els['p-pp'].value = 'x'; els['p-pp'].disabled = false;
+  P.syncPp(); assert.equal(els['p-pp'].value, 'oi'); assert.equal(els['p-pp'].disabled, true);
+  els.pp.disabled = false; P.syncPp(); assert.equal(els['p-pp'].disabled, false);
+});
+
+test('legacy.js non assegna più handler a pp/p-pp e syncPl inoltra a panel3d', () => {
+  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+  assert.equal(/\$\('(pp|p-pp)'\)\.onchange=/.test(s), false);
+  assert.equal(/function syncPl\(\)\{use\('panel3d'\)\.syncPp\(\);PB\.syncPanel\(\)\}/.test(s), true);
 });
 
 test('legacy.js non definisce più la scala né i controlli r/lv/fit/s1', () => {
