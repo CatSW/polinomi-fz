@@ -566,8 +566,8 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
 | T5.1b3 | pannello del piano (`plan-panel`, specchi `pl-*`, pagine, apertura) in `plane` | R2 | fatto |
 | T5.1c1 | scala R e quota in `panel.js`, servizio `panel3d`; controlli `r`, `lv`, `fit`, `s1`, `pl-r`/`pl-rn`/`pl-rl` | R3 | fatto |
 | T5.1c2 | altri controlli della barra 3D | R2 | fatto |
-| T5.1c3 | controlli della modalità Newton | R2 | da fare |
-| T5.1c4 | distribuzione solo http: rimozione di make_standalone, controllo del case, `.nojekyll`, istruzioni di esecuzione locale | R1 | da fare |
+| T5.1c3 | controlli della modalità Newton | R2 | fatto |
+| T5.1c4 | distribuzione solo http: rimozione di make_standalone, controllo del case, `.nojekyll`, istruzioni di esecuzione locale | R1 | fatto |
 | T5.1d | disegno 2D sul 3D, qualità dinamica, colori | R2 | da fare |
 | T5.1e | `main.js` e rimozione del legacy | R3 | da fare |
 | T5.1f | preset a sorgente unica, standalone, test, Changelog 3.0, README/Guida, `APPV` | R2 | da fare |
@@ -637,6 +637,8 @@ L'app si distribuisce solo via http: GitHub Pages; in locale `python -m http.ser
   ### Modificato
   - L'applicazione è formata da più file e va servita via http(s): si usa dall'indirizzo pubblicato oppure in locale con un piccolo server (vedi README). Non si apre più con doppio clic da `file://`; l'HTML singolo delle versioni 2.x resta valido.
   - Formato JSON e link condivisi invariati: file e link 2.x si caricano.
+  
+Documentazione, solo a codice finito: README e Manuale dicono ancora di aprire il file con doppio clic. Va sostituito con «serve http: pagina pubblicata, oppure in locale python -m http.server 8000 dalla radice e http://localhost:8000/Esploratore_di_Polinomi.html». Il resto non cambia.
 
 ---
 

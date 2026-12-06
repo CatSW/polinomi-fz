@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 0.3 - 2026-12-04
+# Version 0.4 - 2026-12-06
 """Verifica strutturale dei moduli di src/ (regola dei livelli, niente cicli, dimensione, intestazione).
 
   check_deps.py [--root DIR]
@@ -12,9 +12,13 @@ l'esistenza degli import e i cicli, non i livelli, la dimensione e l'intestazion
 Controlli per modulo: import solo nominali (anche su più righe; niente default/namespace), nessun
 export default, nessun Proxy, nessun await di primo livello (euristica: istruzione a colonna 0),
 dimensione (avviso oltre 30 KB, errore oltre 36 KB), intestazione di contratto (<= 20 righe, campi obbligatori).
-Gli import() dinamici (fallback 2D) non contano. Exit 0 = tutto in regola, 1 = violazioni.
+Gli import() dinamici (fallback 2D) non contano. Percorsi (distribuzione http, case-sensitive su GitHub Pages): ogni import relativo in src/, ogni src/href dell'entry e ogni
+fetch()/import() con stringa letterale devono coincidere, maiuscole incluse, con una voce di `git ls-files` (indice + file non
+ignorati, non il disco: su Windows un rinomino di sole maiuscole non entra nell'indice). Errore anche per due file tracciati
+che differiscono solo per il case. Senza git il controllo è saltato con un avviso.
+Exit 0 = tutto in regola, 1 = violazioni.
 """
-import argparse, os, re, sys
+import argparse, os, posixpath, re, subprocess, sys
 from pathlib import Path
 
 for _s in (sys.stdout, sys.stderr):
@@ -47,6 +51,11 @@ PROXY_RE = re.compile(r'\bnew\s+Proxy\b|\bProxy\s*\(')
 BLOCK_COMMENT_RE = re.compile(r'/\*.*?\*/', re.S)
 LINE_COMMENT_RE = re.compile(r'^[ \t]*//.*$', re.M)
 HEADER_RE = re.compile(r'\A/\*\*.*?\*/', re.S)
+ENTRY = "Esploratore_di_Polinomi.html"
+DYN_IMPORT_RE = re.compile(r'\bimport\s*\(\s*([\'"])([^\'"\n]+)\1\s*\)')
+FETCH_RE = re.compile(r'\bfetch\s*\(\s*([\'"])([^\'"\n]+)\1')
+ATTR_RE = re.compile(r'\b(?:src|href)\s*=\s*([\'"])([^\'"\n]*)\1', re.I)
+EXTERNAL_RE = re.compile(r'^(?:[a-z][a-z0-9+.-]*:|//|#|/)', re.I)
 
 
 def level(rel):
@@ -136,6 +145,7 @@ def check(root):
         elif size > SOFT_BYTES:
             WARNINGS.append(f"{rel}: {size} byte, oltre la soglia di avviso di {SOFT_BYTES} (limite {HARD_BYTES})")
         errors.extend(check_header(rel, text))
+    errors.extend(check_case(root, mods))
     errors.extend(find_cycles(graph))
     return mods, errors
 
@@ -171,6 +181,60 @@ def check_header(rel, text):
     for f in HEADER_FIELDS:
         if f not in h:
             errs.append(f"{rel}: nell'intestazione manca «{f}»")
+    return errs
+
+
+def tracked_paths(root):
+    """Percorsi di `git ls-files` (indice + non ignorati) o None se git non c'è / non è un repository."""
+    try:
+        r = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                           cwd=str(root), capture_output=True)
+    except OSError:
+        return None
+    if r.returncode != 0:
+        return None
+    return {p.decode("utf-8") for p in r.stdout.split(b"\0") if p}
+
+
+def check_case(root, mods):
+    tracked = tracked_paths(root)
+    if tracked is None:
+        WARNINGS.append("controllo del case dei percorsi saltato: git non disponibile o cartella non versionata")
+        return []
+    errs, by_lower = [], {}
+    for t in tracked:
+        by_lower.setdefault(t.lower(), []).append(t)
+    for group in by_lower.values():
+        if len(group) > 1:
+            errs.append("file che differiscono solo per il case: " + " · ".join(sorted(group)))
+
+    def ref(origin, base_dir, spec, strict):
+        spec = re.split(r"[?#]", spec, 1)[0]
+        if not spec or EXTERNAL_RE.match(spec):
+            return
+        path = posixpath.normpath(posixpath.join(base_dir, spec))
+        if path in tracked or path.startswith(".."):
+            return
+        alt = by_lower.get(path.lower())
+        if alt:
+            errs.append(f"{origin}: «{spec}» differisce per maiuscole/minuscole dal file tracciato {alt[0]}")
+        elif strict:
+            errs.append(f"{origin}: «{spec}» non corrisponde a nessun file tracciato")
+
+    for rel, path in mods.items():
+        text = path.read_text(encoding="utf-8")
+        base = posixpath.dirname(rel)
+        for spec, _kind in parse_imports(text):
+            ref(rel, base, spec, False)                # l'inesistenza dei file è già segnalata da check()
+        stripped = LINE_COMMENT_RE.sub("", BLOCK_COMMENT_RE.sub("", text))
+        for m in DYN_IMPORT_RE.finditer(stripped):
+            ref(rel, base, m.group(2), True)
+        for m in FETCH_RE.finditer(stripped):
+            ref(rel, "", m.group(2), True)             # fetch(): relativo al documento (entry nella radice)
+    entry = root / ENTRY
+    if entry.is_file():
+        for m in ATTR_RE.finditer(entry.read_text(encoding="utf-8")):
+            ref(ENTRY, "", m.group(2), True)
     return errs
 
 

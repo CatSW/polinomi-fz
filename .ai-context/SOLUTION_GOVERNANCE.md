@@ -1,7 +1,7 @@
 ---
 title: SOLUTION_GOVERNANCE - polinomi-fz
 solution: polinomi-fz
-updated: 2026-11-30
+updated: 2026-12-06
 workflow: TDM 1.0
 ---
 # Esploratore di polinomi f(z) - Solution Governance
@@ -36,7 +36,7 @@ workflow: TDM 1.0
 - Livelli: L0 puri · L1 `kernel`,`state` · L2 moduli di funzione (non importano mai un altro L2: eventi, stato, servizi) · L3 `main.js`.
 - Sottoinsieme ES stretto: solo `import {…}`/`export` nominali, niente default export, cicli, `await` di primo livello, `Proxy`. Dimensione modulo: avviso oltre 30 KB, errore oltre 36 KB (check_deps.py); oltre 30 KB annotare il debito nell'ESITO del task e spezzare quando il file ha due responsabilità distinte, non per la sola dimensione. Percorsi caldi (mesh, sezione, `F`) senza eventi.
 - I moduli puri non leggono globali: `F(Kr,Ki,x,y)` e `normHTML(Kr,Ki)` ricevono i coefficienti; `legacy.js` li avvolge finché esiste.
-- Verifica strutturale: `tools/check_deps.py`.
+- Verifica strutturale: `tools/check_deps.py` (livelli, dimensione, intestazioni, case dei percorsi contro `git ls-files`).
 
 ## Verifica e consegna
 - Baseline immutabile: `tests/baseline/Esploratore_di_Polinomi-2.9.html`. Golden: `tests/golden/golden-2.9.json`. `.gitattributes` li protegge (`-text`): ricatturare senza conversioni di fine riga.
@@ -45,7 +45,7 @@ workflow: TDM 1.0
 - Test in sandbox (server locale + Playwright) prima di consegnare. Script in Python; header standard del progetto in JS e Python.
 - I ZIP di consegna non toccano `.ai-context` salvo richiesta esplicita dell'utente.
 - Server locale per ogni prova: `python -m http.server 8000` dalla root. Check modulare: `python tools/capture_golden.py --check --app http://localhost:8000/Esploratore_di_Polinomi.html` (sezione pure saltata: la coprono tests/unit; con browser diverso dal golden layout, impronte e console si ricatturano dalla baseline).
-- `tools/make_standalone.py` (HTML unico per `file://`) esiste ma è fuori flusso: non serve e non si consegna. Output in `dist/` (ignorato da git).
+- Distribuzione solo http: GitHub Pages; in locale `python -m http.server 8000` dalla radice. Da `file://` l'entry mostra un messaggio con rimando al manuale. Nessun HTML standalone.
 
 ## Token Discipline (skills & governance)
 - Skills carry zero explanatory prose: only what the LLM needs to work with

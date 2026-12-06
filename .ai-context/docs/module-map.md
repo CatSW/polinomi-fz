@@ -46,7 +46,7 @@ data/
   view-config.schema.json         4   schema dell'export JSON (formato 2.9 congelato)
 .ai-context/docs/  core-contract.md, module-map.md
 tests/       unit/*.test.mjs (Node, moduli puri) · golden/ (da 2.9) · e2e/ (Playwright)
-tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemod in Node)
+tools/       capture_golden.py · check_deps.py · (codemod in Node)
 .ai-context/ (a cura dell'utente: governance e piano multi-step; non creati dalla sessione 3.0)
 ```
 
@@ -74,14 +74,14 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 
 ## Convenzioni dei moduli
 
-- **Sottoinsieme ES stretto**: solo `import {a,b} from './x.js'`, `export const|function|class`; niente `export default`, niente cicli, niente `await` di primo livello. Rende banale `make_standalone.py` e il lint.
+- **Sottoinsieme ES stretto**: solo `import {a,b} from './x.js'`, `export const|function|class`; niente `export default`, niente cicli, niente `await` di primo livello. Rende banale il lint.
 - **Intestazione di contratto** (≤ 20 righe) in ogni modulo: scopo, `@reads` / `@writes` (chiavi di stato), `@emits` / `@listens` (eventi), `@provides` / `@uses` (servizi), id DOM posseduti. È ciò che permette di allegare un solo file a una sessione.
 - Chiavi di stato scritte solo dal proprietario; gli altri usano `patch()`.
 - JS con header di copyright secondo la convenzione TurboAI del progetto; script Python con lo standard header (shebang, copyright, licenza, riga versione).
 
 ## Strumenti non-runtime
 
-- `make_standalone.py` — facoltativo ma **consigliato**: genera un unico HTML (moduli in ordine topologico, ciascuno in una funzione che restituisce le sue esportazioni; CSS e frammenti inline). Serve per `file://`, per l'invio per mail al cellulare e per i test offline. GitHub Pages non ne ha bisogno.
+- Distribuzione solo http: GitHub Pages; in locale `python -m http.server 8000` dalla radice. Da `file://` l'entry mostra un messaggio con rimando al manuale.
 - `check_deps.py` — regola dei livelli, niente cicli, moduli <= 36 KB (avviso oltre 30 KB), intestazione di contratto presente.
 - `capture_golden.py` — Playwright + SwiftShader: cattura i valori di riferimento dalla 2.9 (vedi prompt).
 - Codemod in Node (AST + eslint-scope) per riscrivere in modo meccanico i riferimenti ai 465 globali verso i percorsi di `state`: evita editing manuale di 177 KB.
@@ -93,7 +93,7 @@ Ogni passo lascia l'app funzionante e i test golden verdi; ogni passo tocca poch
 | # | Passo | Moduli toccati | Fatto quando |
 |---|---|---|---|
 | S0 | Baseline: strumenti e golden dalla 2.9, nessuna modifica all'app | `tests/`, `tools/` | golden catturati e ripetibili |
-| S1 | Estrazione meccanica: HTML + `css/` + `src/legacy.js` identico, `type="module"`; `make_standalone.py` v0 | entry, css | golden verdi in modulo e in standalone; strict mode verificato |
+| S1 | Estrazione meccanica: HTML + `css/` + `src/legacy.js` identico, `type="module"` | entry, css | golden verdi in modulo; strict mode verificato |
 | S2 | Moduli puri con test Node | `poly-math, poly-text, palette, shaders` | unit test verdi; il legacy li importa |
 | S3 | Nucleo + codemod su `state`; `setPoly` sostituisce `FV++` | `kernel, state` | nessun global di stato nel legacy |
 | S4 | `section` (21 KB, il più isolato) | `section` | golden + e2e sezione |
@@ -103,5 +103,5 @@ Ogni passo lascia l'app funzionante e i test golden verdi; ogni passo tocca poch
 | S8 | `root-tools` | `tools` | idem; tre strumenti, mutua esclusione |
 | S9 | `persist` con registro e schema | `persist`, `data/` | round-trip JSON e `#v=` identici; file 2.x caricabili |
 | S10 | `layout` (fullscreen, 50/50, toolbar, scroll lock) | `layout`, `css/mobile.css` | e2e mobile |
-| S11 | Rimozione del legacy, lint, standalone finale, docs, changelog 3.0, APPV `3.0` | tutti | `check_deps` verde; 2.9 e 3.0 equivalenti sui golden |
+| S11 | Rimozione del legacy, lint, docs, changelog 3.0, APPV `3.0` | tutti | `check_deps` verde; 2.9 e 3.0 equivalenti sui golden |
 
