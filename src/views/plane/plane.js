@@ -2,21 +2,22 @@
  * views/plane/plane.js — vista «plane»: piano di Gauss (bacini/colori di fase in WebGL2, griglia, etichette, radici) e servizio di conversione/overlay.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: disegna la base del piano (GL + canvas 2D) e, dopo di essa nello stesso frame, gli overlay registrati con addOverlay(); sostituisce il monkey-patch di drawPlan.
- *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, path, pdot, pre, section);
- *   gesti, sonda di Newton, pannello Radici e pannello piano (syncPl) restano nel legacy; draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
- * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: nessuna chiave di stato (state.pl lo scrive ancora il legacy)
+ *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl);
+ *   gesti sul canvas, pannello Radici e pannello piano (syncPl) restano nel legacy; la sonda di Newton (cammino, #probe, st/rs/d1, tween) è qui; draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
+ * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (st, rs, tween; i gesti li scrive ancora il legacy)
  * @emits: nessuno  @listens: nessuno
- * @provides: plane {toComplex, fromComplex, unitPx, addOverlay}  @uses: legacyView (ponte transitorio: controlli Newton, reset di tween e cammino)
+ * @provides: plane {toComplex, fromComplex, unitPx, addOverlay}  @uses: legacyView (ponte transitorio: controlli Newton, sec.rx)
  * Persistenza (T4.5): registra la fetta «view.pl» (chiavi newton, plan, probe); fasi: newton-off, newton, piano, sonda.
- * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), readout (tf, ticks)
- * Id DOM posseduti: wp, plan, planGL (canvas); gli altri id del piano restano nel legacy fino a main.js
+ * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
+ * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1; gli altri id del piano restano nel legacy fino a main.js
  * Export: legacyBridge (transitorio)
  * Test: tests/unit/plane.test.mjs, tests/e2e/plane_e2e.py
  */
 import {$, registerView, provide, registerPersist, use} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
 import {F as evalF} from '../../core/poly-math.js';
-import {tf, ticks} from '../../text/readout.js';
+import {tf, ticks, fmt} from '../../text/readout.js';
+import {newtonPath, modF, nearestRoot, polText} from '../../text/newton.js';
 import {PH, MK, MKA} from '../../shared/palette.js';
 
 /* ---- ponte transitorio verso il legacy: host (iniettato al mount), dpr (lo fissa il legacy in size()), canvas ---- */
@@ -25,6 +26,29 @@ const TAU=Math.PI*2,RED='#ff1a1a',OV=[];
 const css=v=>H.css(v);
 const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
 const PMK=()=>state.pl.mode==='dom'&&MK[state.s3.pph]||null;
+
+/* ---- sonda di Newton (T5.1b1): cammino, pannello #probe, tween di zoom; i gesti che la spostano sono ancora del legacy (setPT) ---- */
+let path=[],pdot=false,tw=null;
+function calc(){
+ if(state.pl.mode!=='new'){
+  $('probe').innerHTML='<span style="color:var(--mut);"><b id="nwon" role="button" tabindex="0" title="Attiva i bacini di Newton" style="color:#3b82f6;cursor:pointer">Attiva la spunta</b> &quot;Bacini di Newton&quot; per selezionare un punto e visualizzare il percorso.</span>';
+  return;
+ }
+ const K=state.poly.K,KJ=state.poly.KJ,pr=state.pl.probe,f=evalF(K,KJ,pr[0],pr[1]),r=newtonPath(K,KJ,pr),n=r.n,cv=r.cv,l=r.last;path=r.path;
+ $('probe').innerHTML=`<div>z = ${fmt(state.pl.probe)}</div><div>${polText(state.pl.probe[0],state.pl.probe[1])}</div><div>f(z) = ${fmt(f)}</div><div>|f(z)| = ${Math.hypot(f[0],f[1]).toFixed(4)}, arg f = ${(Math.atan2(f[1],f[0])*180/Math.PI).toFixed(1)}°</div>`+(getAnalysis().roots.length?`<div style="color:var(--mut);margin-top:4px">${cv?`Newton converge verso z<sub>${nearestRoot(getAnalysis().roots,l[0],l[1])}</sub> in ${n} passi.`:`Newton non converge entro ${n} passi (|f| = ${modF(K,KJ,l[0],l[1]).toPrecision(3)}).`}</div>`:'')+`<div style="margin-top:6px"><b id="phon" role="button" tabindex="0" title="Disattiva i bacini di Newton e torna alla modalità fase" style="color:#3b82f6;cursor:pointer">Modalità fase</b></div>`}
+const probeUpdate=()=>{calc();drawPlan();H.drawSurf()};
+const nwOn=()=>{const b=$('bn');if(b.checked)return;b.checked=true;b.dispatchEvent(new Event('change',{bubbles:true}));H.syncPl()};
+const nwOff=()=>{const b=$('bn');if(!b.checked)return;b.checked=false;b.dispatchEvent(new Event('change',{bubbles:true}));H.syncPl()};
+const dive=(x,y,v1,ms)=>{tw={t0:-1,ms,x,y,x0:state.pl.vcx,y0:state.pl.vcy,v0:state.pl.vs,v1}};
+/* un passo dell'animazione di zoom (chiamato dal loop del legacy a ogni frame) */
+function tweenStep(ts){if(!tw)return;if(tw.t0<0)tw.t0=ts;const k=Math.min(1,(ts-tw.t0)/tw.ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+ state.pl.vs=Math.exp(Math.log(tw.v0)+(Math.log(tw.v1)-Math.log(tw.v0))*e);state.pl.vcx=tw.x+(tw.x0-tw.x)*state.pl.vs/tw.v0;state.pl.vcy=tw.y+(tw.y0-tw.y)*state.pl.vs/tw.v0;H.renderPlan();if(k>=1)tw=null}
+function bindProbe(){const on=(id,t,fn)=>{const e=$(id);if(e)e.addEventListener(t,fn)};
+ on('probe','click',e=>{if(e.target.closest('#nwon'))nwOn();else if(e.target.closest('#phon'))nwOff()});
+ on('probe','keydown',e=>{if((e.key==='Enter'||e.key===' ')&&(e.target.id==='nwon'||e.target.id==='phon')){e.preventDefault();e.target.id==='nwon'?nwOn():nwOff()}});
+ on('st','click',()=>{if(path.length>1){state.pl.probe=path[1];probeUpdate()}});
+ on('rs','click',()=>{state.pl.probe=state.pl.START.slice();probeUpdate()});
+ on('d1','click',()=>dive(state.pl.probe[0],state.pl.probe[1],1.5e-3,6000))}
 
 const FS=`#version 300 es
 precision highp float;
@@ -109,7 +133,7 @@ function drawPlan(){H.pre();const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/
  if(state.s3.half){const y0=Y(0),yc=Math.max(0,y0);if(yc<h){pg.save();pg.beginPath();pg.rect(0,yc,w,h-yc);pg.clip();pg.globalAlpha=.82;pg.fillStyle=css('--bg');pg.fillRect(0,yc,w,h-yc);pg.globalAlpha=.4;pg.strokeStyle=css('--mut');pg.lineWidth=u;pg.beginPath();for(let x=-h;x<w;x+=12*u){pg.moveTo(x,h);pg.lineTo(x+h,0)}pg.stroke();if(y0>=0&&y0<=h){pg.globalAlpha=.85;pg.strokeStyle=css('--fg');pg.lineWidth=1.5*u;pg.beginPath();pg.moveTo(0,y0);pg.lineTo(w,y0);pg.stroke()}pg.restore()}}
  H.section(pg,pc,X,Y,u);planLabels(w,h,u,X,Y);phaseLabels(w,h,u,X,Y);
  
- const path=H.path();if(state.pl.mode==='new'||H.pdot()){
+ if(state.pl.mode==='new'||pdot){
   if(state.pl.mode==='new'){pg.strokeStyle='#fff';pg.lineWidth=2*u;pg.lineJoin='round';pg.beginPath();path.forEach((p,i)=>i?pg.lineTo(X(p[0]),Y(p[1])):pg.moveTo(X(p[0]),Y(p[1])));pg.stroke();
   path.slice(1).forEach(p=>{pg.fillStyle='#fff';pg.beginPath();pg.arc(X(p[0]),Y(p[1]),2.5*u,0,TAU);pg.fill()})}
   pg.fillStyle='#ffd400';pg.strokeStyle='#111';pg.lineWidth=1.5*u;pg.beginPath();pg.arc(X(state.pl.probe[0]),Y(state.pl.probe[1]),6*u,0,TAU);pg.fill();pg.stroke();
@@ -129,7 +153,7 @@ const service={
  addOverlay(fn){if(typeof fn!=='function')throw new TypeError('addOverlay: fn non è una funzione');OV.push(fn);return()=>{const i=OV.indexOf(fn);if(i>=0)OV.splice(i,1)}}
 };
 
-function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d')}
+function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe()}
 
 
 /* ---- persistenza (T4.5): fetta «view.pl»; i controlli di Newton, il tween e il cammino della sonda sono ancora del legacy (legacyView) ---- */
@@ -139,11 +163,11 @@ registerPersist('view.pl',{version:2,
   switch(ph){
    case 'newton-off':if(o.newton&&state.pl.mode==='new'){$('bn').checked=false;V.ev('bn','change')}break;
    case 'newton':if(o.newton){const n=o.newton;V.sl('it',n.iterations);V.sel('pb',n.basinPalette);V.ck('bn',n.on)}break;
-   case 'piano':if(o.plan){state.pl.vcx=o.plan.cx;state.pl.vcy=o.plan.cy;state.pl.vs=o.plan.scale;V.planViewSet()}break;
-   case 'sonda':if(o.probe){state.pl.probe=o.probe.slice();state.pl.START=state.pl.probe.slice();V.clearPath()}break;
+   case 'piano':if(o.plan){state.pl.vcx=o.plan.cx;state.pl.vcy=o.plan.cy;state.pl.vs=o.plan.scale;tw=null;V.planViewSet()}break;
+   case 'sonda':if(o.probe){state.pl.probe=o.probe.slice();state.pl.START=state.pl.probe.slice();path=[]}break;
    default:throw new Error('view.pl: fase sconosciuta: '+ph)}}});
 
 registerView('plane',{mount,resize(){},draw(){}});
 provide('plane',service);
 
-export const legacyBridge={drawPlan,glDraw:()=>{if(gl)glDraw()},initGL,hasGL:()=>!!gl,glErr:()=>glErr,setDpr:v=>{dpr=v}};
+export const legacyBridge={calc,probeUpdate,getPath:()=>path,isDot:()=>pdot,setDot:v=>{pdot=!!v},stopTween:()=>{tw=null},dive,tweenStep,drawPlan,glDraw:()=>{if(gl)glDraw()},initGL,hasGL:()=>!!gl,glErr:()=>glErr,setDpr:v=>{dpr=v}};

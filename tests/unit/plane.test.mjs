@@ -14,17 +14,20 @@ const ctx2d = new Proxy({}, {
 });
 const rect = {left: 100, top: 50, width: 400, height: 300};
 const mkCanvas = (gl2d) => ({width: 800, height: 600, getBoundingClientRect: () => rect, getContext: t => t === '2d' ? gl2d : null});
-const els = {wp: {}, plan: mkCanvas(ctx2d), planGL: mkCanvas(null)};
+const mkBtn = () => { const b = {h: {}, addEventListener(t, f) { b.h[t] = f }}; return b };
+const els = {wp: {}, plan: mkCanvas(ctx2d), planGL: mkCanvas(null), probe: Object.assign(mkBtn(), {innerHTML: ''}), st: mkBtn(), rs: mkBtn(), d1: mkBtn(),
+  bn: {checked: false, dispatchEvent: () => {}}};
+globalThis.Event = class { constructor(t) { this.type = t } };
 globalThis.document = {getElementById: id => els[id] ?? null};
 
 const {mountView, use} = await import('../../src/core/kernel.js');
 const {state, setPoly} = await import('../../src/core/state.js');
 const {legacyBridge} = await import('../../src/views/plane/plane.js');
 
-const order = [];
+const order = [], seen = {surf: 0, render: 0, sync: 0};
 const host = {
-  css: v => '#123456', tf: v => String(v), ticks: () => [],
-  itEff: () => 10, bcols: () => [[1, 0, 0]], path: () => [], pdot: () => false,
+  css: v => '#123456', itEff: () => 10, bcols: () => [[1, 0, 0]],
+  drawSurf: () => { seen.surf++ }, renderPlan: () => { seen.render++ }, syncPl: () => { seen.sync++ },
   pre: () => order.push('pre'), section: (c, p, X, Y, u) => order.push(['section', c === ctx2d, p === els.plan, typeof X, u])
 };
 setPoly({K: [-1, 1, 0, 0, 0, 0, 0, 0, 0], KJ: Array(9).fill(0)}, {source: 'test'});
@@ -86,4 +89,41 @@ test('legacy.js non contiene monkey-patch di drawPlan né overlay propri (dal T4
   assert.equal((s.match(/use\('plane'\)\.addOverlay\(/g) || []).length, 0);
   const t = readFileSync(new URL('../../src/tools/root-tools.js', import.meta.url), 'utf8');
   assert.ok(/addOverlay\(/.test(t), 'root-tools.js deve usare plane.addOverlay');
+});
+
+test('sonda: in modalità dominio #probe invita ad attivare i bacini e il cammino non cambia', () => {
+  state.pl.mode = 'dom'; legacyBridge.calc();
+  assert.match(els.probe.innerHTML, /id="nwon"/);
+  assert.deepEqual(legacyBridge.getPath(), []);
+});
+
+test('sonda: in modalità Newton calcola cammino e testo (z − 1 da 0 converge verso la radice 0 in 1 passo)', () => {
+  state.pl.mode = 'new'; state.pl.probe = [0, 0]; legacyBridge.calc();
+  assert.deepEqual(legacyBridge.getPath(), [[0, 0], [1, 0]]);
+  assert.match(els.probe.innerHTML, /converge verso z<sub>0<\/sub> in 1 passi/);
+});
+
+test('sonda: «st» porta il punto al passo successivo, «rs» a START, entrambi ridisegnano la superficie', () => {
+  state.pl.probe = [0, 0]; state.pl.START = [0.25, 0.5]; legacyBridge.calc(); seen.surf = 0;
+  els.st.h.click(); assert.deepEqual(state.pl.probe, [1, 0]); assert.equal(seen.surf, 1);
+  els.rs.h.click(); assert.deepEqual(state.pl.probe, [0.25, 0.5]); assert.equal(seen.surf, 2);
+});
+
+test('sonda: setDot/isDot', () => {
+  assert.equal(legacyBridge.isDot(), false);
+  legacyBridge.setDot(true); assert.equal(legacyBridge.isDot(), true);
+  legacyBridge.setDot(false);
+});
+
+test('tween: dive porta la scala a v1 e il centro su x + (x0 − x)·v1/v0, tweenStep ridisegna il piano, stopTween lo ferma', () => {
+  Object.assign(state.pl, {vcx: 0, vcy: 0, vs: 2}); seen.render = 0;
+  legacyBridge.dive(1, 1, 0.5, 100);
+  legacyBridge.tweenStep(0); legacyBridge.tweenStep(50);
+  assert.ok(state.pl.vs < 2 && state.pl.vs > 0.5);
+  legacyBridge.tweenStep(100);
+  assert.ok(Math.abs(state.pl.vs - 0.5) < 1e-12);
+  assert.ok(Math.abs(state.pl.vcx - 0.75) < 1e-12 && Math.abs(state.pl.vcy - 0.75) < 1e-12);   // centro = x + (x0 − x)·v1/v0
+  const n = seen.render; legacyBridge.tweenStep(200); assert.equal(seen.render, n);
+  legacyBridge.dive(0, 0, 1, 100); legacyBridge.tweenStep(0); legacyBridge.stopTween();
+  const vs = state.pl.vs; legacyBridge.tweenStep(500); assert.equal(state.pl.vs, vs);
 });

@@ -2,6 +2,7 @@ import {initEditor} from './editor/editor.js';
 import {initRootTools} from './tools/root-tools.js';
 import {F as evalF} from './core/poly-math.js';
 import {ticks,tf,cP,curItems,curHTML,fmt} from './text/readout.js';
+import {newtonStep,modF,nearestRoot} from './text/newton.js';
 import {ok,hsl,PH,MK,OI} from './shared/palette.js';
 import {legacyBridge as S3} from './views/surface3d/surface3d.js';
 import {initPanel} from './views/surface3d/panel.js';
@@ -22,12 +23,12 @@ Object.assign(state.s3,{R:1.8,hs:1,cont:true,lg:true,auto:false,anim:false,upm:'
 Object.assign(state.s3.gfx,{SMO:false,LU:false,LD:false,SXU:false,SXD:false,IU:LS0,ID:LS0,IBU:LS0,IBD:LS0,LMK:false,MAT:0});
 Object.assign(state.pl,{START:[.55,.85],mode:'dom',IT:20,pbs:'att'});
 const CLIM=1e6;
-let pdot=false,path=[],dpr=1,tw=null,PN=null,FB=null,fbP=null;
+let dpr=1,PN=null,FB=null,fbP=null;
 Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
 Object.assign(state.pl,{probe:[.55,.85],vcx:0,vcy:0,vs:1.8});
 let ci=0;
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
-mountView('plane',$('wp'),{state,host:{css:v=>css(v),itEff:()=>ITeff(),bcols:()=>bcols(),path:()=>path,pdot:()=>pdot,pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u)}});
+mountView('plane',$('wp'),{state,host:{css:v=>css(v),itEff:()=>ITeff(),bcols:()=>bcols(),pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u),drawSurf:()=>drawSurf(),renderPlan:()=>renderPlan(),syncPl:()=>syncPl()}});
 mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>setLv(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
 /* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). Restano nel legacy drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D) e refCirc. */
 const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m);
@@ -35,8 +36,8 @@ function build(){S3.build()}function heights(){S3.heights()}function drawSurf(){
 const CC={},css=v=>CC[v]||(CC[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#777');
 const tr=a=>{a=a.slice();while(a.length>1&&Math.abs(a[0])<1e-12)a.shift();return a};
 const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
-const mod=(x,y)=>{const f=F(x,y);return Math.hypot(f[0],f[1])};
-function newton(x,y){const f=F(x,y),d=f[2]*f[2]+f[3]*f[3];if(d<1e-18)return null;return[x-(f[0]*f[2]+f[1]*f[3])/d,y-(f[1]*f[2]-f[0]*f[3])/d]}
+const mod=(x,y)=>modF(state.poly.K,state.poly.KJ,x,y);
+function newton(x,y){return newtonStep(state.poly.K,state.poly.KJ,x,y)}
 const mxA=(a,m=1e-9)=>{for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m};
 
 const PALTIP='Angolo → colore (arg f). Attuale: giallo 0°, verde +90°, blu 180°, viola −90°. Rosso/blu: rosso arg>0, blu arg<0; bianco a 0°, viola-magenta a ±180°. Grigi: bianco 0°, grigio ±90°, nero ±180°; marcatori gialli ogni 30° o arancioni ogni 45° (solo con WebGL2).';
@@ -45,7 +46,7 @@ for(const id of['pp','p-pp','pl-pp'])$(id).title=PALTIP;
 for(const k of['rb','gy']){const P=PH[k];let j=0;for(let i=0;i<32;i++)j=Math.max(j,Math.hypot(...P[i+1].map((v,c)=>v-P[i][c])));if(Math.hypot(...P[32].map((v,c)=>v-P[0][c]))>1e-9||j>.3)console.warn('Palette '+k+': salto di colore',j)}
 const bcols=()=>{const n=Math.max(getAnalysis().roots.length,1);return Array.from({length:8},(_,k)=>state.pl.pbs==='oi'?OI[k%8]:state.pl.pbs==='iso'?ok(.72,.14,TAU*k/n+.5):hsl((k/n+.3)%1,.72,.55))};
 function pcol(t){const x=(t-Math.floor(t))*32,i=Math.floor(x),u=x-i,a=PH[state.s3.pph][i],b=PH[state.s3.pph][Math.min(i+1,32)];return a.map((v,k)=>v+(b[k]-v)*u)}
-const nearest=(x,y)=>{let b=0,bd=1e9;getAnalysis().roots.forEach((r,k)=>{const d=Math.hypot(x-r[0],y-r[1]);if(d<bd){bd=d;b=k}});return b};
+const nearest=(x,y)=>nearestRoot(getAnalysis().roots,x,y);
 function colorAt(x,y){if(state.pl.mode==='dom'){const f=F(x,y);return pcol(Math.atan2(f[1],f[0])/TAU)}
  let px=x,py=y;for(let i=0;i<30;i++){const p=newton(px,py);if(!p)break;px=p[0];py=p[1];if(mod(px,py)<1e-7)break}
  return getAnalysis().roots.length?bcols()[nearest(px,py)]:[.2,.2,.25]}
@@ -54,7 +55,7 @@ function renderPlan(){PB.glDraw();drawPlan();chip()}
 const pxu=r=>Math.min(r.width,r.height)/(2*state.pl.vs),p2z=(cx,cy)=>{const r=pc.getBoundingClientRect(),k=pxu(r);return[state.pl.vcx+(cx-r.left-r.width/2)/k,state.pl.vcy-(cy-r.top-r.height/2)/k]};
 let hv=null;const hz=e=>p2z(e.clientX,e.clientY);const hasMouse=()=>!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
 function chip(){const z=state.s3.R/state.pl.vs;$('gpuv').textContent=(PB.hasGL()?'GPU WebGL2':PB.glErr())+` · zoom ×${z.toFixed(z<100?1:0)} · ${itLabel()}`;
- let s='Cursore: ?';const q=hv||(pdot&&!hasMouse()?state.pl.probe:null);$('curp').classList.toggle('on',!!q&&!hv);if(q){const a=curItems(q[0],q[1],F(q[0],q[1]),0);if(a)s=curHTML(a)}$('chipv').innerHTML=s;eolFix($('chipv'))}
+ let s='Cursore: ?';const q=hv||(PB.isDot()&&!hasMouse()?state.pl.probe:null);$('curp').classList.toggle('on',!!q&&!hv);if(q){const a=curItems(q[0],q[1],F(q[0],q[1]),0);if(a)s=curHTML(a)}$('chipv').innerHTML=s;eolFix($('chipv'))}
 function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH}=S3.cam(),{HT,BD,mmax}=S3.geo();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=dpr,zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
  const ln=(P,Q,col,w,dash)=>{const a=proj(...P,xOff),b=proj(...Q,xOff);sg.beginPath();sg.setLineDash(dash||[]);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1]);sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
  const tx=(P,s,col,al)=>{const a=proj(...P,xOff);sg.fillStyle=col;sg.textAlign=al||'center';sg.fillText(s,a[0],a[1])};
@@ -74,8 +75,8 @@ function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,C
   sg.beginPath();sg.moveTo(a[0],a[1]);sg.lineTo(a[0]-ux*hd-uy*hd*.5,a[1]-uy*hd+ux*hd*.5);sg.lineTo(a[0]-ux*hd+uy*hd*.5,a[1]-uy*hd-ux*hd*.5);sg.closePath();sg.fillStyle=ink;sg.fill();
   sg.textAlign='center';const mx=(a[0]+2*t[0])/3,my=(a[1]+t[1])/2-9*u;sg.fillStyle=ink;sg.fillText(lb,mx,my)}
  
- if(state.pl.mode==='new'||pdot){
-  if(state.pl.mode==='new'){sg.strokeStyle='#fff';sg.lineWidth=2*u;sg.beginPath();path.forEach((p,i)=>{const s=proj((p[0]-state.s3.cx3)/state.s3.R,(p[1]-state.s3.cy3)/state.s3.R,hm(mod(p[0],p[1])),xOff);i?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.stroke()}
+ if(state.pl.mode==='new'||PB.isDot()){
+  if(state.pl.mode==='new'){sg.strokeStyle='#fff';sg.lineWidth=2*u;sg.beginPath();PB.getPath().forEach((p,i)=>{const s=proj((p[0]-state.s3.cx3)/state.s3.R,(p[1]-state.s3.cy3)/state.s3.R,hm(mod(p[0],p[1])),xOff);i?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.stroke()}
   const pn=[(state.pl.probe[0]-state.s3.cx3)/state.s3.R,(state.pl.probe[1]-state.s3.cy3)/state.s3.R],b=proj(pn[0],pn[1],0,xOff),t=proj(pn[0],pn[1],hm(mod(state.pl.probe[0],state.pl.probe[1])),xOff);sg.strokeStyle='#ffd400';sg.lineWidth=1.5*u;sg.beginPath();sg.moveTo(b[0],b[1]);sg.lineTo(t[0],t[1]);sg.stroke();
   sg.fillStyle='#ffd400';sg.strokeStyle='#111';sg.beginPath();sg.arc(t[0],t[1],6*u,0,TAU);sg.fill();sg.stroke();
  }
@@ -108,24 +109,16 @@ const nT=(v,d=4)=>{let t=+v.toFixed(d);if(t===0)t=0;return String(t)};
 const cplx=(x,y)=>`${nT(x)} ${y<0&&nT(y)!=='0'?'−':'+'} ${nT(Math.abs(y))}i`;
 const fmtR=c=>c[1]===0?nT(c[0]):cplx(c[0],c[1]);
 const polR=(x,y)=>{const t=Math.atan2(y,x);return`r = ${nT(Math.hypot(x,y))}, θ = ${nT(t*180/Math.PI,1)}° (${nT(t/Math.PI)}π)`};
-const pol=(x,y)=>{const t=Math.atan2(y,x);return`r = ${Math.hypot(x,y).toFixed(4)}, θ = ${(t*180/Math.PI).toFixed(2)}° (${(t/Math.PI).toFixed(4)}π)`};
 function texts(){const bc=bcols();$('roots').innerHTML=getAnalysis().roots.length?getAnalysis().roots.map((r,k)=>`<div><span class="dot" style="background:${state.pl.mode==='new'?`rgb(${bc[k%8].map(v=>Math.round(v*255))})`:RED}"></span>z<sub>${k}</sub> = ${fmtR(r)}${r[1]===0?' (reale)':''}<br><span style="color:var(--mut);margin-left:16px">${polR(r[0],r[1])}</span></div>`).join(''):'Nessuna radice.';
  const n=getAnalysis().roots.length,nc=getAnalysis().crit.values.length?getAnalysis().crit.values.map(v=>v.toFixed(3)).join(', '):'—';
  $('reg').innerHTML=`<b>Grado ${n}.</b> Valori critici di |f| (sella): ${nc}. `+(!getAnalysis().crit.values.length?'':state.s3.lv<getAnalysis().crit.values[0]-.005?`<b>|f| sotto il primo valore critico:</b> ${n} curve chiuse separate, una per radice.`:state.s3.lv>getAnalysis().crit.values[getAnalysis().crit.values.length-1]+.005?'<b>|f| sopra l’ultimo valore critico:</b> una sola curva chiusa che racchiude tutte le radici.':getAnalysis().crit.values.some(v=>Math.abs(v-state.s3.lv)<.005)?'<b>|f| è un valore critico:</b> due curve si toccano in una sella.':'<b>|f| intermedio:</b> alcune curve si sono già fuse, altre no.')}
-function calc(){
- if(state.pl.mode!=='new'){
-  $('probe').innerHTML='<span style="color:var(--mut);"><b id="nwon" role="button" tabindex="0" title="Attiva i bacini di Newton" style="color:#3b82f6;cursor:pointer">Attiva la spunta</b> &quot;Bacini di Newton&quot; per selezionare un punto e visualizzare il percorso.</span>';
-  return;
- }
- const f=F(state.pl.probe[0],state.pl.probe[1]);path=[state.pl.probe.slice()];let p=state.pl.probe,n=0,cv=mod(p[0],p[1])<1e-9;while(!cv&&n<200){const q=newton(p[0],p[1]);if(!q)break;n++;if(n<=40)path.push(q);p=q;cv=mod(q[0],q[1])<1e-9}
- const l=p;$('probe').innerHTML=`<div>z = ${fmt(state.pl.probe)}</div><div>${pol(state.pl.probe[0],state.pl.probe[1])}</div><div>f(z) = ${fmt(f)}</div><div>|f(z)| = ${Math.hypot(f[0],f[1]).toFixed(4)}, arg f = ${(Math.atan2(f[1],f[0])*180/Math.PI).toFixed(1)}°</div>`+(getAnalysis().roots.length?`<div style="color:var(--mut);margin-top:4px">${cv?`Newton converge verso z<sub>${nearest(l[0],l[1])}</sub> in ${n} passi.`:`Newton non converge entro ${n} passi (|f| = ${mod(l[0],l[1]).toPrecision(3)}).`}</div>`:'')+`<div style="margin-top:6px"><b id="phon" role="button" tabindex="0" title="Disattiva i bacini di Newton e torna alla modalità fase" style="color:#3b82f6;cursor:pointer">Modalità fase</b></div>`}
-const probeUpdate=()=>{calc();drawPlan();drawSurf()};
-const full=()=>{analyze();calc();texts();SB.pre();SB.sync();renderPlan();drawSurf();SB.draw()},fullLv=()=>{texts();renderPlan();drawSurf()};
+const probeUpdate=()=>PB.probeUpdate();
+const full=()=>{analyze();PB.calc();texts();SB.pre();SB.sync();renderPlan();drawSurf();SB.draw()},fullLv=()=>{texts();renderPlan();drawSurf()};
 const rebuild=()=>{analyze();build();full()};
 function size(){dpr=Math.min(2,window.devicePixelRatio||1);SB.setDpr(dpr);PB.setDpr(dpr);S3.setDpr(dpr);{const q0=pc.parentNode.getBoundingClientRect(),w=Math.round(q0.width*dpr),h=Math.round(q0.height*dpr);pc.width=glc.width=w;pc.height=glc.height=h}const q=sc.getBoundingClientRect();sc.width=Math.round(q.width*dpr);sc.height=Math.round(q.height*dpr);sb.width=sgl.width=sc.width;sb.height=sgl.height=sc.height;
  const rw=Math.round(rl.getBoundingClientRect().width*dpr);rl.width=rw;rl.height=Math.round(rl.getBoundingClientRect().height*dpr)||rw;if(S3.hasMesh()){build();full()}}
 const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
-const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;tw=null;state.sec.rx=null};
+const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;PB.stopTween();state.sec.rx=null};
 /* ===== Coefficienti complessi, conversioni, nuovo editor di f(z) (bozza + conferma) ===== */
 const hasIm=()=>state.poly.KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
@@ -150,7 +143,7 @@ $('rdm').textContent='Guida - Ver. '+APPV;
 /* T4.5: persistenza = fette per modulo (editor: «f»; panel, plane, section, layout: «view.*»); ordine di applicazione e codec in persist/persist.js. Il legacy tiene solo il ponte transitorio «legacyView» (controlli e funzioni che i moduli non possiedono ancora) e, a vista applicata, ridisegna. */
 {const ev=(id,t)=>$(id).dispatchEvent(new Event(t,{bubbles:true})),sl=(id,v)=>{$(id).value=v;ev(id,'input')},
  ck=(id,v)=>{if(v===undefined||$(id).checked===v)return;$(id).checked=v;ev(id,'change')},sel=(id,v)=>{if(v===undefined||$(id).value===v)return;$(id).value=v;ev(id,'change')};
- provide('legacyView',{ev,sl,ck,sel,rScale:m=>rScale(m),setRv:(v,s)=>setRv(v,s),setLv:v=>setLv(v),rebuild:()=>rebuild(),planViewSet:()=>{tw=null;state.sec.rx=null},clearPath:()=>{path=[]}})}
+ provide('legacyView',{ev,sl,ck,sel,rScale:m=>rScale(m),setRv:(v,s)=>setRv(v,s),setLv:v=>setLv(v),rebuild:()=>rebuild(),planViewSet:()=>{state.sec.rx=null}})}
 bus.on('view:applied',()=>{syncPl();full()});
 initPersist({draft,draftCfg,edStatus,isZeroF,autoView:()=>autoView(),
  textFallback:(D,t,m)=>{const ta=$('ed-txt');ta.value=t;D.text=t;D.txtEdit=false;ta.focus();ta.select();edStatus(m)}});
@@ -160,15 +153,11 @@ $('ed-exp').onclick=()=>use('persist').exportCfg();$('shr').onclick=()=>use('per
 /* 2.5: ricostruisce mesh e grafici con la nuova f(z) senza toccare finestra, centro, zoom, quota, offset; la scala verticale (mmax) e quella del grafico di sezione restano quelle di prima, così la variazione di pendenza è visibile. Alla prossima ricostruzione per altri motivi (R, dominio, centro…) la scala torna a seguire i dati. */
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
 const RT=initRootTools({pc,glc,ed:ED,TP:()=>TP,lpms:()=>LPMS,cancelLP:()=>clearTimeout(tLP),dpr:()=>dpr,hz:e=>hz(e),pxu:r=>pxu(r),DQ,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
- drawPlan:()=>drawPlan(),renderPlan:()=>renderPlan(),calc:()=>calc(),texts:()=>texts(),build:()=>build(),drawSurf:()=>drawSurf(),rebuild:()=>rebuild(),full:()=>full(),
+ drawPlan:()=>drawPlan(),renderPlan:()=>renderPlan(),calc:()=>PB.calc(),texts:()=>texts(),build:()=>build(),drawSurf:()=>drawSurf(),rebuild:()=>rebuild(),full:()=>full(),
  setLv:v=>setLv(v),size:()=>size(),syncPl:()=>syncPl(),syncHf:()=>syncHf(),analyze:()=>analyze(),autoView:()=>autoView(),cplx:(a,b)=>cplx(a,b),toggleFS:w=>toggleFS(w),split:()=>LY.isSplit()});
 
 
 /* ---- «Attiva la spunta» nel box Punto scelto: attiva i bacini di Newton ---- */
-const nwOn=()=>{const b=$('bn');if(b.checked)return;b.checked=true;b.dispatchEvent(new Event('change',{bubbles:true}));syncPl()};
-const nwOff=()=>{const b=$('bn');if(!b.checked)return;b.checked=false;b.dispatchEvent(new Event('change',{bubbles:true}));syncPl()};
-$('probe').addEventListener('click',e=>{if(e.target.closest('#nwon'))nwOn();else if(e.target.closest('#phon'))nwOff()});
-$('probe').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&(e.target.id==='nwon'||e.target.id==='phon')){e.preventDefault();e.target.id==='nwon'?nwOn():nwOff()}});
 
 /* T4.2: pick, sposta e cancella vivono in tools/root-tools.js; il dispatch dei gesti sul piano (pc.onpointer*, TP) resta qui fino a S10 e passa da RT. */
 {const sp=syncPl;syncPl=function(){sp();RT.syncPl()}}
@@ -207,8 +196,7 @@ $('pp').onchange=e=>{state.s3.pph=e.target.value;build();full()};$('pb').onchang
 $('c').onchange=e=>{state.s3.cont=e.target.checked;renderPlan()};
 $('rc').onchange=e=>{state.s3.showR=e.target.checked;$('p-rc').checked=state.s3.showR;drawSurf()};
 $('s1').onclick=()=>{if(getAnalysis().crit.values.length){setLv(getAnalysis().crit.values[ci%getAnalysis().crit.values.length]);ci++;full()}};
-$('st').onclick=()=>{if(path.length>1){state.pl.probe=path[1];probeUpdate()}};$('rs').onclick=()=>{state.pl.probe=state.pl.START.slice();probeUpdate()};const vistaIntera=()=>{resetView();renderPlan();SB.draw()};$('vi').onclick=vistaIntera;
-const dive=(x,y,v1,ms)=>{tw={t0:-1,ms,x,y,x0:state.pl.vcx,y0:state.pl.vcy,v0:state.pl.vs,v1}};$('d1').onclick=()=>dive(state.pl.probe[0],state.pl.probe[1],1.5e-3,6000);
+const vistaIntera=()=>{resetView();renderPlan();SB.draw()};$('vi').onclick=vistaIntera;
 $('fsr').onclick=()=>toggleFS($('wr'));document.addEventListener('fullscreenchange',()=>setTimeout(size,80));
 
 /* T4.4: fullscreen / 50/50 / toolbar mobile in layout/layout.js */
@@ -222,11 +210,11 @@ $('gl').onchange=e=>{const v=e.target.value;$('mn').classList.toggle('r3',v==='3
 
 
 const setP=e=>{if(state.pl.mode!=='new')return;state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();probeUpdate()};
-const setPT=e=>{state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();pdot=true;probeUpdate();chip()};
+const setPT=e=>{state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();PB.setDot(true);probeUpdate();chip()};
 let pan=null,probing=false,lastTouch=0;pc.oncontextmenu=e=>e.preventDefault();
 const LPMS=450,LPPX=10;
-const zoomAt=(cx,cy,f)=>{const[px,py]=p2z(cx,cy),nv=Math.min(Math.max(8,state.s3.R/.225),Math.max(2e-4,state.pl.vs*f));state.pl.vcx=px-(px-state.pl.vcx)*nv/state.pl.vs;state.pl.vcy=py-(py-state.pl.vcy)*nv/state.pl.vs;state.pl.vs=nv;tw=null};
-const panBy=(dx,dy)=>{const k=pxu(pc.getBoundingClientRect());state.pl.vcx-=dx/k;state.pl.vcy+=dy/k;tw=null};
+const zoomAt=(cx,cy,f)=>{const[px,py]=p2z(cx,cy),nv=Math.min(Math.max(8,state.s3.R/.225),Math.max(2e-4,state.pl.vs*f));state.pl.vcx=px-(px-state.pl.vcx)*nv/state.pl.vs;state.pl.vcy=py-(py-state.pl.vcy)*nv/state.pl.vs;state.pl.vs=nv;PB.stopTween()};
+const panBy=(dx,dy)=>{const k=pxu(pc.getBoundingClientRect());state.pl.vcx-=dx/k;state.pl.vcy+=dy/k;PB.stopTween()};
 /* tocco sul piano: un dito sposta, due dita fanno pizzico (zoom + sposta), pressione lunga = punto giallo (solo con Bacini di Newton) */
 const TP=new Map();let tLP=null,tProbe=false,tMid=null;
 const tMD=()=>{const[a,b]=[...TP.values()];return[(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(a.x-b.x,a.y-b.y)||1]};
@@ -269,8 +257,7 @@ $('bn').addEventListener('change',capt);
 /* ---- Centro della vista 3D (2.0): finestra |z − c| ≤ R (o quadrato), c = cx3 + i·cy3. Con «Metà Im z ≥ 0» il centro resta sull'asse reale. ---- */
 function tfc(x,y){const f=v=>String(+v.toFixed(3)).replace('-','−');return f(x)+' '+(y<0?'−':'+')+' '+f(Math.abs(y))+'i'}
 function cenSync(){if(PN)PN.cenSync()}
-(function loop(ts){if(tw){if(tw.t0<0)tw.t0=ts;const k=Math.min(1,(ts-tw.t0)/tw.ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
-  state.pl.vs=Math.exp(Math.log(tw.v0)+(Math.log(tw.v1)-Math.log(tw.v0))*e);state.pl.vcx=tw.x+(tw.x0-tw.x)*state.pl.vs/tw.v0;state.pl.vcy=tw.y+(tw.y0-tw.y)*state.pl.vs/tw.v0;renderPlan();if(k>=1)tw=null}
+(function loop(ts){PB.tweenStep(ts);
  if(PN.takePanDirty()){build();S3.markDirty()}
  const spin=state.s3.auto&&!PN.dragging();if(spin)state.s3.yaw+=.008;if(state.s3.anim){setLv(.1+(Math.max(.2,state.s3.lg?Math.expm1(.6*Math.log1p(S3.mmax())):.6*S3.mmax())-.1)*(.5+.5*Math.cos(ts/1300)));fullLv()}else if(spin||S3.isDirty())drawSurf();if(plp.classList.contains('open'))syncPl();requestAnimationFrame(loop)})(0);
 new ResizeObserver(()=>{if(DQ.on)return;size()}).observe($('mn'));
