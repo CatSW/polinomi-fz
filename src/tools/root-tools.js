@@ -3,12 +3,12 @@
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: i tre strumenti, in mutua esclusione tramite il registro strumenti del kernel; overlay con plane.addOverlay.
  * @reads: poly.*, s3.{lv,R,half,polar,cx3,cy3}, pl.{vcx,vcy,vs,IT}, getAnalysis()  @writes: poly.* (solo setPoly: kind 'root-move' e ripristino)
- * @emits: tool:changed (dal kernel)  @listens: nessuno (DOM, tastiera, puntatore dal legacy)
- * @provides: nessuno  @uses: plane (addOverlay)
+ * @emits: tool:changed (dal kernel)  @listens: nessuno (DOM e tastiera; il puntatore sul piano arriva da plane.addPointerHandler)
+ * @provides: nessuno  @uses: plane (addOverlay, addPointerHandler, touches, cancelLongPress, toComplex, unitPx)
  * Import: ../core/kernel.js ($, registerTool, enterTool, leaveTool, use), ../core/state.js, ../core/poly-math.js
  * Id DOM posseduti: pickbar, pickmsg, pickok, pickx, movebar, moveok, movex, delbar, delmsg, delok, delx, pl-pick, pl-mv, pl-del, pl-delnote (markup dell'entry)
- * Export: initRootTools(host) -> ponte transitorio per il legacy {mouseDown, mouseMove, mouseUp, tDown, tMove, tUp, syncPl, closeTools, endPick, startPick, pickActive, delActive, toolBusy, dragging}
- * host (dal legacy): pc, glc, ed (ponte dell'editor), TP, lpms, cancelLP, dpr, hz, pxu, DQ, glDraw, sbDraw, drawPlan, renderPlan, calc, texts, build, drawSurf, rebuild, full,
+ * Export: initRootTools(host) -> ponte transitorio per il legacy {syncPl, closeTools, endPick, startPick, pickActive, delActive, toolBusy, dragging}
+ * host (dal legacy): pc, glc, ed (ponte dell'editor), dpr, DQ, glDraw, sbDraw, drawPlan, renderPlan, calc, texts, build, drawSurf, rebuild, full,
  *   setLv, size, syncPl, syncHf, analyze, autoView, cplx, toggleFS, split
  * Il servizio «editor» del contratto non espone bozza/storico: i tre strumenti usano il ponte ed (draft, begin, addAt, touch, degR, edRender, applyDraft, fzText, histUI, snapState, histPush) fino a S9/S11.
  */
@@ -22,7 +22,7 @@ const getFact = () => getAnalysis().groups;
 
 export function initRootTools(H) {
 const {draft, begin, addAt, touch, degR, edRender, applyDraft, fzText, histUI, snapState, histPush} = H.ed;
-const pc = H.pc, TP = () => H.TP();
+const pc = H.pc, plane = use('plane'), TP = () => plane.touches(), hz = e => plane.toComplex(e.clientX, e.clientY);
 let pickMode = false, delMode = false, moveMode = false, moveSnap = null, moveDirty = false;
 let cur = null, pickQuiet = false, moveKeep = false;
 const stop = n => { if (cur === n) leaveTool(); };
@@ -33,24 +33,24 @@ const stop = n => { if (cur === n) leaveTool(); };
    Dal pulsante dell'editor (bozza già aperta) il pannello, nascosto durante la scelta, torna com'era. */
 const PKS={own:false,cand:null,drag:null,tap:null,pend:null,timer:0,
  snap:z=>z.map(v=>{v=Math.round(v*100)/100;return v===0?0:v}),
- scr(){const r=pc.getBoundingClientRect(),k=H.pxu(r),c=PKS.cand;return[r.left+r.width/2+(c[0]-state.pl.vcx)*k,r.top+r.height/2-(c[1]-state.pl.vcy)*k]},
+ scr(){const r=pc.getBoundingClientRect(),k=plane.unitPx(),c=PKS.cand;return[r.left+r.width/2+(c[0]-state.pl.vcx)*k,r.top+r.height/2-(c[1]-state.pl.vcy)*k]},
  hit(e,rad){if(!PKS.cand)return false;const q=PKS.scr();return Math.hypot(e.clientX-q[0],e.clientY-q[1])<=rad},
  set(z){PKS.cand=PKS.snap(z);pkUI();H.drawPlan()},
- grab(e){const z=H.hz(e),c=PKS.cand;PKS.drag={id:e.pointerId,off:[c[0]-z[0],c[1]-z[1]]};pc.style.cursor='grabbing'},
- move(e){const z=H.hz(e);PKS.set([z[0]+PKS.drag.off[0],z[1]+PKS.drag.off[1]])},
+ grab(e){const z=hz(e),c=PKS.cand;PKS.drag={id:e.pointerId,off:[c[0]-z[0],c[1]-z[1]]};pc.style.cursor='grabbing'},
+ move(e){const z=hz(e);PKS.set([z[0]+PKS.drag.off[0],z[1]+PKS.drag.off[1]])},
  end(){PKS.drag=null;pc.style.cursor=''},
  far:(t,e)=>Math.hypot(e.clientX-t.x,e.clientY-t.y)>10,
  mouseDown(e){if(!pickMode||e.button!==0||e.shiftKey)return false;if(PKS.hit(e,18)){PKS.tap=null;PKS.grab(e);return true}PKS.tap={id:e.pointerId,x:e.clientX,y:e.clientY};return true},
  mouseMove(e){if(!pickMode)return false;if(PKS.drag&&PKS.drag.id===e.pointerId){PKS.move(e);return true}
   const t=PKS.tap;if(t&&t.id===e.pointerId&&PKS.far(t,e))PKS.tap=null;if(e.pointerType!=='touch')pc.style.cursor=PKS.hit(e,18)?'grab':'';return false},
  mouseUp(e){if(!pickMode)return false;if(PKS.drag&&PKS.drag.id===e.pointerId){PKS.end();return true}
-  const t=PKS.tap;if(!t||t.id!==e.pointerId)return false;PKS.tap=null;if(e.type==='pointerup'&&!PKS.far(t,e))PKS.set(H.hz(e));return true},
+  const t=PKS.tap;if(!t||t.id!==e.pointerId)return false;PKS.tap=null;if(e.type==='pointerup'&&!PKS.far(t,e))PKS.set(hz(e));return true},
  tDown(e){if(!pickMode)return;if(TP().size>1){PKS.tap=null;PKS.pend=null;clearTimeout(PKS.timer);if(PKS.drag)PKS.end();return}
   PKS.tap={id:e.pointerId,x:e.clientX,y:e.clientY};if(!PKS.hit(e,28))return;PKS.pend={id:e.pointerId};clearTimeout(PKS.timer);
-  PKS.timer=setTimeout(()=>{const p=TP().get(e.pointerId);if(PKS.pend&&p&&!p.moved&&TP().size===1){PKS.pend=null;PKS.tap=null;if(navigator.vibrate)navigator.vibrate(12);PKS.grab({clientX:p.x,clientY:p.y,pointerId:e.pointerId})}},H.lpms())},
+  PKS.timer=setTimeout(()=>{const p=TP().get(e.pointerId);if(PKS.pend&&p&&!p.moved&&TP().size===1){PKS.pend=null;PKS.tap=null;if(navigator.vibrate)navigator.vibrate(12);PKS.grab({clientX:p.x,clientY:p.y,pointerId:e.pointerId})}},plane.longPressMs())},
  tMove(e){if(!pickMode)return false;if(PKS.drag&&PKS.drag.id===e.pointerId){PKS.move(e);return true}const t=PKS.tap;if(t&&t.id===e.pointerId&&PKS.far(t,e))PKS.tap=null;return false},
  tUp(e){if(!pickMode)return;clearTimeout(PKS.timer);PKS.pend=null;if(PKS.drag&&PKS.drag.id===e.pointerId){PKS.end();return}
-  const t=PKS.tap;PKS.tap=null;if(t&&t.id===e.pointerId&&e.type==='pointerup'&&TP().size===1&&!PKS.hit(e,28))PKS.set(H.hz(e))}};
+  const t=PKS.tap;PKS.tap=null;if(t&&t.id===e.pointerId&&e.type==='pointerup'&&TP().size===1&&!PKS.hit(e,28))PKS.set(hz(e))}};
 function pkUI(){const c=PKS.cand;$('pickmsg').textContent=c?'z = '+H.cplx(c[0],c[1]):'Tocca o clicca sul piano per scegliere la radice';$('pickok').hidden=!c}
 function pickEnter(own){const w=$('w3');PKS.own=!!own;PKS.cand=null;PKS.drag=PKS.tap=PKS.pend=null;clearTimeout(PKS.timer);pickMode=true;
  $('coeffs-panel').classList.remove('open');pkUI();$('pickbar').hidden=false;if(H.split()||document.fullscreenElement===w||w.classList.contains('is-fullscreen'))H.toggleFS(w);
@@ -81,7 +81,7 @@ const DEL={sel:null,tap:null,
  select(k){if(k<0)return;const z=getAnalysis().roots[k];DEL.sel={k,p:pageOf(k),z:z.slice()};delUI();H.drawPlan()},
  mouseDown(e){if(!delMode||e.button!==0||e.shiftKey)return false;DEL.select(rootAt(e,20));return true},
  mouseMove(e){if(delMode&&e.pointerType!=='touch')pc.style.cursor=rootAt(e,20)>=0?'pointer':'';return false},
- tDown(e){if(!delMode)return;DEL.tap=TP().size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;H.cancelLP()},
+ tDown(e){if(!delMode)return;DEL.tap=TP().size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;plane.cancelLongPress()},
  tMove(e){const t=DEL.tap;if(delMode&&t&&t.id===e.pointerId&&Math.hypot(e.clientX-t.x,e.clientY-t.y)>10)DEL.tap=null},
  tUp(e){if(!delMode)return;const t=DEL.tap;DEL.tap=null;if(t&&t.id===e.pointerId&&e.type==='pointerup'&&TP().size===1)DEL.select(rootAt(e,28))}};
 const delWhy=()=>draft()?'Chiudi prima l’editor f(z): ha una bozza aperta':getAnalysis().roots.length<2?'Resta una sola radice: non si può cancellare. Puoi spostarla, oppure aggiungerne una nuova e poi cancellare quella che non serve più':pickMode?'Scelta di una radice in corso':'';
@@ -105,7 +105,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&delMode)stop('delet
 const RDQ={iter:10,scale0:.5,minScale:.25,maxScale:.75,slow:26,fast:19,minInt3:90,maxInt3:900};
 const RD={on:false,p:-1,id:null,off:[0,0],tgt:[0,0],raf:0,pend:null,timer:0,lvSaved:2,t3:0,int3:RDQ.minInt3,lastTs:0,frames:0,sumDt:0,n3:0,sum3:0};
 const setGLScale=sc=>{const k=Math.max(sc,96/Math.min(pc.width,pc.height)),w=Math.round(pc.width*k),h=Math.round(pc.height*k);if(H.glc.width!==w||H.glc.height!==h){H.glc.width=w;H.glc.height=h;H.glDraw()}};
-function rootScreen(k){const r=pc.getBoundingClientRect(),z=getAnalysis().roots[k],q=H.pxu(r);return[r.left+r.width/2+(z[0]-state.pl.vcx)*q,r.top+r.height/2-(z[1]-state.pl.vcy)*q]}
+function rootScreen(k){const r=pc.getBoundingClientRect(),z=getAnalysis().roots[k],q=plane.unitPx();return[r.left+r.width/2+(z[0]-state.pl.vcx)*q,r.top+r.height/2-(z[1]-state.pl.vcy)*q]}
 function rootAt(e,rad){let b=-1,bd=rad;for(let k=0;k<getAnalysis().roots.length;k++){const s=rootScreen(k),d=Math.hypot(e.clientX-s[0],e.clientY-s[1]);if(d<=bd){bd=d;b=k}}return b}
 const pageOf=k=>{let s=0;for(let i=0;i<getAnalysis().groups.length;i++){s+=getAnalysis().groups[i].m;if(k<s)return i}return -1};
 function rootsOutside3D(){for(const r of getAnalysis().roots){const dx=r[0]-state.s3.cx3,dy=r[1]-state.s3.cy3;if(state.s3.half&&dy<-1e-12)return true;if(state.s3.polar){if(Math.hypot(dx,dy)>state.s3.R+1e-9)return true}else if(Math.abs(dx)>state.s3.R+1e-9||Math.abs(dy)>state.s3.R+1e-9)return true}return false}
@@ -113,7 +113,7 @@ function restoreMoveSnap(st){if(!st)return;{const pg=st.pages?clonePages(st.page
 function exitMove(){if(RD.on)endDrag();RD.pend=null;clearTimeout(RD.timer);pc.style.cursor='';moveMode=false;moveSnap=null;moveDirty=false;$('movebar').hidden=true;$('moveok').hidden=true;histUI();H.drawPlan()}
 function moveEnter(){if(RD.on)endDrag();moveSnap=snapState();moveDirty=false;moveMode=true;$('movebar').hidden=false;$('moveok').hidden=true;$('movex').hidden=false;pc.style.cursor='';histUI();H.drawPlan()}
 function moveConfirm(){if(!moveMode)return;if(RD.on)endDrag();const pre=moveSnap;const needAR=rootsOutside3D();moveKeep=true;try{stop('move')}finally{moveKeep=false}if(needAR)H.autoView();if(pre)histPush(pre,needAR?{camera:false}:null)}
-function startDrag(e,k){const p=pageOf(k);if(p<0)return false;const z=H.hz(e),a=getAnalysis().groups[p].a;
+function startDrag(e,k){const p=pageOf(k);if(p<0)return false;const z=hz(e),a=getAnalysis().groups[p].a;
  Object.assign(RD,{on:true,p,id:e.pointerId,off:[a[0]-z[0],a[1]-z[1]],tgt:a.slice(),lvSaved:state.s3.lv,t3:0,int3:RDQ.minInt3,lastTs:0,frames:0,sumDt:0,n3:0,sum3:0,scale0:RDQ.scale0});
  H.DQ.on=true;H.DQ.scale=RDQ.scale0;H.DQ.ms=0;H.DQ.ema=0;H.DQ.n=0;setGLScale(H.DQ.scale);pc.style.cursor='grabbing';schedule();return true}
 const schedule=()=>{if(!RD.raf)RD.raf=requestAnimationFrame(dragFrame)};
@@ -132,12 +132,12 @@ function endDrag(){if(!RD.on)return;RD.on=false;cancelAnimationFrame(RD.raf);RD.
  window.__lastDrag={frames:RD.frames,avgFrameMs:RD.frames?+(RD.sumDt/RD.frames).toFixed(1):null,finalScale:+sc.toFixed(2),previewIter:RDQ.iter,userIter:state.pl.IT,builds3D:RD.n3,avgBuild3DMs:RD.n3?+(RD.sum3/RD.n3).toFixed(1):null};console.info('Sposta radice',window.__lastDrag)}
 Object.assign(RD,{
  mouseDown(e){if(!moveMode||e.button!==0||e.shiftKey)return false;const k=rootAt(e,18);return k>=0&&startDrag(e,k)},
- mouseMove(e){if(RD.on&&RD.id===e.pointerId){const z=H.hz(e);RD.tgt=[z[0]+RD.off[0],z[1]+RD.off[1]];schedule();return true}if(moveMode&&e.pointerType!=='touch')pc.style.cursor=rootAt(e,18)>=0?'grab':'';return false},
+ mouseMove(e){if(RD.on&&RD.id===e.pointerId){const z=hz(e);RD.tgt=[z[0]+RD.off[0],z[1]+RD.off[1]];schedule();return true}if(moveMode&&e.pointerType!=='touch')pc.style.cursor=rootAt(e,18)>=0?'grab':'';return false},
  mouseUp(e){if(RD.on&&RD.id===e.pointerId){endDrag();return true}return false},
  tDown(e){if(!moveMode)return;if(TP().size>1){RD.pend=null;clearTimeout(RD.timer);if(RD.on)endDrag();return}
-  const k=rootAt(e,28);if(k<0)return;H.cancelLP();RD.pend={id:e.pointerId};clearTimeout(RD.timer);
-  RD.timer=setTimeout(()=>{const p=TP().get(e.pointerId);if(RD.pend&&p&&!p.moved&&TP().size===1){RD.pend=null;if(navigator.vibrate)navigator.vibrate(12);startDrag({clientX:p.x,clientY:p.y,pointerId:e.pointerId},k)}},H.lpms())},
- tMove(e){if(RD.on&&RD.id===e.pointerId){const z=H.hz(e);RD.tgt=[z[0]+RD.off[0],z[1]+RD.off[1]];schedule();return true}return false},
+  const k=rootAt(e,28);if(k<0)return;plane.cancelLongPress();RD.pend={id:e.pointerId};clearTimeout(RD.timer);
+  RD.timer=setTimeout(()=>{const p=TP().get(e.pointerId);if(RD.pend&&p&&!p.moved&&TP().size===1){RD.pend=null;if(navigator.vibrate)navigator.vibrate(12);startDrag({clientX:p.x,clientY:p.y,pointerId:e.pointerId},k)}},plane.longPressMs())},
+ tMove(e){if(RD.on&&RD.id===e.pointerId){const z=hz(e);RD.tgt=[z[0]+RD.off[0],z[1]+RD.off[1]];schedule();return true}return false},
  tUp(e){if(RD.pend&&RD.pend.id===e.pointerId){RD.pend=null;clearTimeout(RD.timer)}if(RD.on&&RD.id===e.pointerId)endDrag()}});
 registerTool('move',{canEnter:()=>!!getAnalysis().roots.length,
  enter(){cur='move';moveEnter()},
@@ -163,13 +163,15 @@ function syncUI(){$('pl-mv').disabled=!getAnalysis().roots.length;
  b.title=why||(draft()&&draft().mode==='root'?'Sceglie la nuova radice cliccando sul piano di Gauss':'Apre l’editor f(z) in «Forma a radici» e sceglie la nuova radice cliccando sul piano di Gauss');
  const w=delWhy(),bd=$('pl-del'),n=$('pl-delnote');bd.disabled=!!w;bd.title=w||'Seleziona sul piano una radice da cancellare';const lastOnly=!draft()&&getAnalysis().roots.length<2&&!pickMode;n.hidden=!lastOnly;n.textContent=lastOnly?'Resta una sola radice: non si può cancellare, ma si può spostare o si può aggiungerne una nuova e poi cancellare quella che non serve più.':''}
 
-return{
+plane.addPointerHandler({
  mouseDown:e=>DEL.mouseDown(e)||PKS.mouseDown(e)||RD.mouseDown(e),
  mouseMove:e=>DEL.mouseMove(e)||PKS.mouseMove(e)||RD.mouseMove(e),
  mouseUp:e=>PKS.mouseUp(e)||RD.mouseUp(e),
- tDown:e=>{RD.tDown(e);PKS.tDown(e);DEL.tDown(e)},
- tMove:e=>{DEL.tMove(e);return RD.tMove(e)||PKS.tMove(e)},
- tUp:e=>{RD.tUp(e);PKS.tUp(e);DEL.tUp(e)},
+ touchDown:e=>{RD.tDown(e);PKS.tDown(e);DEL.tDown(e)},
+ touchMove:e=>{DEL.tMove(e);return RD.tMove(e)||PKS.tMove(e)},
+ touchUp:e=>{RD.tUp(e);PKS.tUp(e);DEL.tUp(e)},
+ blocksProbe:()=>pickMode||delMode});
+return{
  syncPl:syncUI,
  closeTools:()=>{stop('delete');stop('move')},
  endPick:()=>{if(cur==='pick'){pickQuiet=true;try{leaveTool()}finally{pickQuiet=false}}},

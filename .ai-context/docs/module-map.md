@@ -27,7 +27,7 @@ src/
       panel.html / panel.css      6/5
       fallback2d.js               8   drawSurf2D + refCirc, import() solo senza WebGL2
     plane/
-      plane.js                   17   GL bacini, etichette, overlay, servizio plane (T3.2); sonda di Newton (cammino, #probe, st/rs/d1, tween) dal T5.1b1; gesti, pannello piano e syncPl restano nel legacy
+      plane.js                   17   GL bacini, etichette, overlay, servizio plane (T3.2); sonda di Newton (cammino, #probe, st/rs/d1, tween) dal T5.1b1; gesti (mouse, tocco, rotellina) e `addPointerHandler` dal T5.1b2; pannello piano e syncPl restano nel legacy
       plane.html                  —   non creato: il markup resta nell'HTML di entry fino a main.js (come section)
     section/
       section.js                 21   stato e disegno sezione/asse reale, servizio di lettura per 3D e piano
@@ -65,7 +65,7 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 | `plane` | `state.pl`; fetta `view.pl` | `kernel, state, palette, poly-math, readout, newton` | vista `plane`, `addOverlay`, `toComplex`; fetta `view.pl` |
 | `section` | `state.sec`; fetta `view.sec` | `kernel, state` | vista `section`, servizio `section` (curva 3D, piano); fetta `view.sec` |
 | `editor` | bozza; fetta `f` | `kernel, state, poly-math, poly-text` | servizio `editor` (`isOpen`, `stageRoot`); fetta di persistenza `f` |
-| `root-tools` | `state.ui.tool` | `kernel, state` + servizi `plane`, `editor` | strumenti `pick/move/delete` |
+| `root-tools` | `state.ui.tool` | `kernel, state` + servizi `plane` (incl. `addPointerHandler`), `editor` | strumenti `pick/move/delete` |
 | `persist` | schema (nessuna chiave di stato: usa le fette `f` e `view.*`) | `kernel, poly-math, poly-text` | servizio `persist` (`exportConfig, applyConfig, share, viewState, applyView, normView, parseCfg, exportCfg, loadHash`); ordine di applicazione `VIEW_SEQ`; evento `view:applied`; messaggi link via `ui:message area:link` |
 | `layout` | `state.ui.fs/mobile/scrollLock`; fetta `view.ui` | `kernel, state` | servizio `layout` (`toggleFS, clearSplit`); mostra `#lkmsg` per `area:link`; fetta `view.ui` (usa `legacyView` finché `#gl` è nel legacy) |
 

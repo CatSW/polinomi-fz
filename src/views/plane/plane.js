@@ -2,11 +2,11 @@
  * views/plane/plane.js — vista «plane»: piano di Gauss (bacini/colori di fase in WebGL2, griglia, etichette, radici) e servizio di conversione/overlay.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: disegna la base del piano (GL + canvas 2D) e, dopo di essa nello stesso frame, gli overlay registrati con addOverlay(); sostituisce il monkey-patch di drawPlan.
- *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl);
- *   gesti sul canvas, pannello Radici e pannello piano (syncPl) restano nel legacy; la sonda di Newton (cammino, #probe, st/rs/d1, tween) è qui; draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
- * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (st, rs, tween; i gesti li scrive ancora il legacy)
- * @emits: nessuno  @listens: nessuno
- * @provides: plane {toComplex, fromComplex, unitPx, addOverlay}  @uses: legacyView (ponte transitorio: controlli Newton, sec.rx)
+ *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl, chip, markTouch);
+ *   pannello Radici e pannello piano (syncPl) restano nel legacy; qui sono la sonda di Newton (cammino, #probe, st/rs/d1, tween) e i gesti sul canvas (mouse, tocco, rotellina); draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
+ * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (sonda, pan, zoom, tween)
+ * @emits: nessuno  @listens: DOM (pointer*, wheel, contextmenu sul canvas #plan)
+ * @provides: plane {toComplex, fromComplex, unitPx, addOverlay, addPointerHandler, touches, cancelLongPress, longPressMs, longPressPx}  @uses: legacyView (ponte transitorio: controlli Newton, sec.rx)
  * Persistenza (T4.5): registra la fetta «view.pl» (chiavi newton, plan, probe); fasi: newton-off, newton, piano, sonda.
  * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
  * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1; gli altri id del piano restano nel legacy fino a main.js
@@ -143,6 +143,41 @@ function drawPlan(){H.pre();const w=pc.width,h=pc.height,u=dpr,pp=Math.min(w,h)/
  for(const o of OV.slice())o(pg,{w,h,u,pp,X,Y});
 }
 
+/* ---- gesti sul piano (T5.1b2, regola 7 del contratto): mouse (sposta, sonda, hover, rotellina) e tocco (un dito sposta, due dita zoom, pressione lunga = sonda) ---- */
+const LPMS=450,LPPX=10,TP=new Map(),HS=[],HK=['mouseDown','mouseMove','mouseUp','touchDown','touchMove','touchUp','blocksProbe'];
+let pan=null,probing=false,hv=null,tLP=null,tProbe=false,tMid=null;
+const fire=(k,e)=>{for(const h of HS.slice())if(h[k]&&h[k](e))return true;return false};     /* il primo handler che risponde true consuma l'evento */
+const each=(k,e)=>{for(const h of HS.slice())if(h[k])h[k](e)};                                  /* osservatori: risposta ignorata */
+const blocked=()=>HS.some(h=>h.blocksProbe&&h.blocksProbe());
+const setPT=e=>{state.pl.probe=service.toComplex(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();pdot=true;probeUpdate();H.chip()};
+const zoomAt=(cx,cy,f)=>{const[px,py]=service.toComplex(cx,cy),nv=Math.min(Math.max(8,state.s3.R/.225),Math.max(2e-4,state.pl.vs*f));state.pl.vcx=px-(px-state.pl.vcx)*nv/state.pl.vs;state.pl.vcy=py-(py-state.pl.vcy)*nv/state.pl.vs;state.pl.vs=nv;tw=null};
+const panBy=(dx,dy)=>{const k=unit(pc.getBoundingClientRect());state.pl.vcx-=dx/k;state.pl.vcy+=dy/k;tw=null};
+const tMD=()=>{const[a,b]=[...TP.values()];return[(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(a.x-b.x,a.y-b.y)||1]};
+function tpDown(e){H.markTouch();TP.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false});clearTimeout(tLP);tProbe=false;hv=null;
+ if(TP.size===1){tLP=setTimeout(()=>{const p=TP.size===1&&[...TP.values()][0];if(p&&!p.moved&&!blocked()){tProbe=true;if(navigator.vibrate)navigator.vibrate(12);setPT({clientX:p.x,clientY:p.y})}},LPMS)}
+ else if(TP.size===2){tProbe=false;tMid=tMD()}}
+function tpMove(e){const p=TP.get(e.pointerId);if(!p)return;const ox=p.x,oy=p.y;p.x=e.clientX;p.y=e.clientY;
+ if(TP.size>=2){const m=tMD();panBy(m[0]-tMid[0],m[1]-tMid[1]);zoomAt(m[0],m[1],tMid[2]/m[2]);tMid=m;H.renderPlan();return}
+ if(tProbe){setPT(e);return}
+ let dx,dy;if(!p.moved){if(Math.hypot(p.x-p.x0,p.y-p.y0)<LPPX)return;p.moved=true;clearTimeout(tLP);dx=p.x-p.x0;dy=p.y-p.y0}else{dx=p.x-ox;dy=p.y-oy}
+ panBy(dx,dy);H.renderPlan()}
+function tpUp(e){TP.delete(e.pointerId);clearTimeout(tLP);if(TP.size===0)tProbe=false;else if(TP.size===1){const p=[...TP.values()][0];p.x0=p.x;p.y0=p.y;p.moved=true}}
+function bindGestures(){
+ pc.addEventListener('contextmenu',e=>e.preventDefault());
+ pc.addEventListener('pointerdown',e=>{try{pc.setPointerCapture(e.pointerId)}catch(_){}
+  if(e.pointerType==='touch'){tpDown(e);each('touchDown',e);return}
+  if(fire('mouseDown',e))return;
+  if(e.button===0&&!e.shiftKey){probing=true;setPT(e)}else pan=[e.clientX,e.clientY]});
+ pc.addEventListener('pointerleave',()=>{hv=null;H.chip()});
+ pc.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'){if(fire('touchMove',e))return;tpMove(e);return}
+  if(fire('mouseMove',e))return;
+  hv=pan?null:service.toComplex(e.clientX,e.clientY);H.chip();
+  if(probing)setPT(e);else if(pan){panBy(e.clientX-pan[0],e.clientY-pan[1]);pan=[e.clientX,e.clientY];H.renderPlan()}});
+ const up=e=>{if(e.pointerType==='touch'){each('touchUp',e);tpUp(e);return}if(fire('mouseUp',e))return;probing=false;pan=null};
+ pc.addEventListener('pointerup',up);pc.addEventListener('pointercancel',up);
+ pc.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*.0015));H.renderPlan()},{passive:false})}
+
 /* ---- servizio (contratto, §6): coordinate client (clientX/clientY) <-> numero complesso; unitPx = px CSS per unità; overlay dopo il disegno base ---- */
 const unit=r=>Math.min(r.width,r.height)/(2*state.pl.vs);
 const service={
@@ -150,10 +185,15 @@ const service={
  fromComplex(re,im){const r=pc.getBoundingClientRect(),k=unit(r);return[r.left+r.width/2+(re-state.pl.vcx)*k,r.top+r.height/2-(im-state.pl.vcy)*k]},
  unitPx(){return unit(pc.getBoundingClientRect())},
  /* fn(ctx, {w,h,u,pp,X,Y}): ctx = canvas 2D del piano, w/h in px canvas, u = dpr, pp = px per unità, X/Y = conversioni Re/Im -> px canvas. Ordine di registrazione = ordine di disegno. */
- addOverlay(fn){if(typeof fn!=='function')throw new TypeError('addOverlay: fn non è una funzione');OV.push(fn);return()=>{const i=OV.indexOf(fn);if(i>=0)OV.splice(i,1)}}
+ addOverlay(fn){if(typeof fn!=='function')throw new TypeError('addOverlay: fn non è una funzione');OV.push(fn);return()=>{const i=OV.indexOf(fn);if(i>=0)OV.splice(i,1)}},
+ /* regola 7 del contratto: h = {mouseDown, mouseMove, mouseUp, touchMove (true = consumato), touchDown, touchUp (osservatori), blocksProbe}; tutte facoltative */
+ addPointerHandler(h){if(!h||typeof h!=='object')throw new TypeError('addPointerHandler: h non è un oggetto');
+  for(const k of Object.keys(h)){if(!HK.includes(k))throw new Error('addPointerHandler: chiave sconosciuta: '+k);if(typeof h[k]!=='function')throw new TypeError('addPointerHandler: '+k+' non è una funzione')}
+  HS.push(h);return()=>{const i=HS.indexOf(h);if(i>=0)HS.splice(i,1)}},
+ touches(){return TP},cancelLongPress(){clearTimeout(tLP)},longPressMs(){return LPMS},longPressPx(){return LPPX}
 };
 
-function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe()}
+function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe();bindGestures()}
 
 
 /* ---- persistenza (T4.5): fetta «view.pl»; i controlli di Newton, il tween e il cammino della sonda sono ancora del legacy (legacyView) ---- */
@@ -170,4 +210,4 @@ registerPersist('view.pl',{version:2,
 registerView('plane',{mount,resize(){},draw(){}});
 provide('plane',service);
 
-export const legacyBridge={calc,probeUpdate,getPath:()=>path,isDot:()=>pdot,setDot:v=>{pdot=!!v},stopTween:()=>{tw=null},dive,tweenStep,drawPlan,glDraw:()=>{if(gl)glDraw()},initGL,hasGL:()=>!!gl,glErr:()=>glErr,setDpr:v=>{dpr=v}};
+export const legacyBridge={hover:()=>hv,clearHover:()=>{hv=null},calc,probeUpdate,getPath:()=>path,isDot:()=>pdot,setDot:v=>{pdot=!!v},stopTween:()=>{tw=null},dive,tweenStep,drawPlan,glDraw:()=>{if(gl)glDraw()},initGL,hasGL:()=>!!gl,glErr:()=>glErr,setDpr:v=>{dpr=v}};

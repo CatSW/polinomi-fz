@@ -3,7 +3,7 @@
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Esecuzione: node --test tests/unit/plane.test.mjs
  */
-import {test} from 'node:test';
+import {test, mock} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
@@ -13,7 +13,8 @@ const ctx2d = new Proxy({}, {
   set: (t, p, v) => { t[p] = v; return true; }
 });
 const rect = {left: 100, top: 50, width: 400, height: 300};
-const mkCanvas = (gl2d) => ({width: 800, height: 600, getBoundingClientRect: () => rect, getContext: t => t === '2d' ? gl2d : null});
+const mkCanvas = (gl2d) => { const c = {width: 800, height: 600, h: {}, getBoundingClientRect: () => rect, getContext: t => t === '2d' ? gl2d : null,
+  addEventListener(t, f) { c.h[t] = f }, setPointerCapture() {}, style: {}}; return c };
 const mkBtn = () => { const b = {h: {}, addEventListener(t, f) { b.h[t] = f }}; return b };
 const els = {wp: {}, plan: mkCanvas(ctx2d), planGL: mkCanvas(null), probe: Object.assign(mkBtn(), {innerHTML: ''}), st: mkBtn(), rs: mkBtn(), d1: mkBtn(),
   bn: {checked: false, dispatchEvent: () => {}}};
@@ -24,10 +25,10 @@ const {mountView, use} = await import('../../src/core/kernel.js');
 const {state, setPoly} = await import('../../src/core/state.js');
 const {legacyBridge} = await import('../../src/views/plane/plane.js');
 
-const order = [], seen = {surf: 0, render: 0, sync: 0};
+const order = [], seen = {surf: 0, render: 0, sync: 0, chip: 0, touch: 0};
 const host = {
   css: v => '#123456', itEff: () => 10, bcols: () => [[1, 0, 0]],
-  drawSurf: () => { seen.surf++ }, renderPlan: () => { seen.render++ }, syncPl: () => { seen.sync++ },
+  drawSurf: () => { seen.surf++ }, renderPlan: () => { seen.render++ }, syncPl: () => { seen.sync++ }, chip: () => { seen.chip++ }, markTouch: () => { seen.touch++ },
   pre: () => order.push('pre'), section: (c, p, X, Y, u) => order.push(['section', c === ctx2d, p === els.plan, typeof X, u])
 };
 setPoly({K: [-1, 1, 0, 0, 0, 0, 0, 0, 0], KJ: Array(9).fill(0)}, {source: 'test'});
@@ -126,4 +127,105 @@ test('tween: dive porta la scala a v1 e il centro su x + (x0 − x)·v1/v0, twee
   const n = seen.render; legacyBridge.tweenStep(200); assert.equal(seen.render, n);
   legacyBridge.dive(0, 0, 1, 100); legacyBridge.tweenStep(0); legacyBridge.stopTween();
   const vs = state.pl.vs; legacyBridge.tweenStep(500); assert.equal(state.pl.vs, vs);
+});
+
+/* ---------- gesti sul piano e intercettazione dei puntatori (T5.1b2, regola 7) ---------- */
+const ev = (o) => Object.assign({pointerId: 1, pointerType: 'mouse', button: 0, shiftKey: false, clientX: 300, clientY: 200, preventDefault() {}}, o);
+const cv = () => els.plan.h;
+const reset = () => { Object.assign(state.pl, {vcx: 0, vcy: 0, vs: 2, mode: 'new', probe: [0, 0], START: [0, 0]}); state.s3.R = 2; legacyBridge.setDot(false); legacyBridge.clearHover(); };
+
+test('addPointerHandler: valida l’oggetto e le chiavi, restituisce il rimuovi', () => {
+  assert.throws(() => plane.addPointerHandler(null), TypeError);
+  assert.throws(() => plane.addPointerHandler({mouseDwon() {}}), /chiave sconosciuta/);
+  assert.throws(() => plane.addPointerHandler({mouseDown: 1}), TypeError);
+  const rm = plane.addPointerHandler({}); rm(); rm();
+  assert.equal(plane.longPressMs(), 450); assert.equal(plane.longPressPx(), 10);
+});
+
+test('mouse: tasto sinistro imposta la sonda (e il punto compare), con shift si sposta il piano', () => {
+  reset(); seen.surf = 0;
+  cv().pointerdown(ev({clientX: 400, clientY: 125}));   // rect 400×300, vs = 2 → 75 px/unità: (400−300)/75, −(125−200)/75
+  assert.ok(Math.abs(state.pl.probe[0] - 4 / 3) < 1e-9 && Math.abs(state.pl.probe[1] - 1) < 1e-9, String(state.pl.probe));
+  assert.equal(legacyBridge.isDot(), true); assert.equal(seen.surf, 1);
+  cv().pointerup(ev({}));
+  reset(); const vcx0 = state.pl.vcx;
+  cv().pointerdown(ev({shiftKey: true, clientX: 300, clientY: 200}));
+  cv().pointermove(ev({clientX: 330, clientY: 200}));
+  assert.ok(state.pl.vcx < vcx0, 'trascinando a destra il centro si sposta a sinistra');
+  assert.equal(legacyBridge.hover(), null, 'durante il pan non c’è hover');
+  cv().pointerup(ev({}));
+  cv().pointermove(ev({clientX: 300, clientY: 200}));
+  assert.ok(Array.isArray(legacyBridge.hover()), 'senza pan l’hover segue il mouse');
+  cv().pointerleave(); assert.equal(legacyBridge.hover(), null);
+});
+
+test('mouse: un handler che risponde true consuma l’evento (né sonda né pan), gli altri non vengono chiamati', () => {
+  reset(); const log = [];
+  const r1 = plane.addPointerHandler({mouseDown: e => { log.push('a'); return true }, mouseMove: () => true, mouseUp: e => { log.push('up'); return true }});
+  const r2 = plane.addPointerHandler({mouseDown: () => { log.push('b'); return false }});
+  cv().pointerdown(ev({})); cv().pointermove(ev({clientX: 350})); cv().pointerup(ev({}));
+  assert.deepEqual(log, ['a', 'up']); assert.equal(legacyBridge.isDot(), false); assert.equal(legacyBridge.hover(), null);
+  r1(); log.length = 0;
+  cv().pointerdown(ev({})); assert.deepEqual(log, ['b']); assert.equal(legacyBridge.isDot(), true);
+  cv().pointerup(ev({})); r2();
+});
+
+test('rotellina: zoom sul punto e ridisegno del piano', () => {
+  reset(); seen.render = 0; let prevented = false;
+  cv().wheel(ev({deltaY: -100, preventDefault() { prevented = true }}));
+  assert.ok(prevented); assert.ok(state.pl.vs < 2); assert.equal(seen.render, 1);
+});
+
+test('tocco: down aggiorna touches() prima degli osservatori, up li chiama prima di togliere il tocco', () => {
+  reset(); const seenIn = {};
+  const rm = plane.addPointerHandler({touchDown: e => { seenIn.down = plane.touches().has(e.pointerId) }, touchUp: e => { seenIn.up = plane.touches().has(e.pointerId) }});
+  seen.touch = 0;
+  cv().pointerdown(ev({pointerType: 'touch'}));
+  assert.equal(seen.touch, 1); assert.equal(seenIn.down, true); assert.equal(plane.touches().size, 1);
+  cv().pointerup(ev({pointerType: 'touch'}));
+  assert.equal(seenIn.up, true); assert.equal(plane.touches().size, 0); rm();
+});
+
+test('tocco: un dito sposta il piano oltre 10 px, touchMove true lo impedisce', () => {
+  reset(); const vcx0 = state.pl.vcx;
+  cv().pointerdown(ev({pointerType: 'touch', clientX: 300}));
+  cv().pointermove(ev({pointerType: 'touch', clientX: 305}));
+  assert.equal(state.pl.vcx, vcx0, 'sotto soglia non si muove');
+  cv().pointermove(ev({pointerType: 'touch', clientX: 330}));
+  assert.ok(state.pl.vcx < vcx0);
+  const v1 = state.pl.vcx, rm = plane.addPointerHandler({touchMove: () => true});
+  cv().pointermove(ev({pointerType: 'touch', clientX: 360}));
+  assert.equal(state.pl.vcx, v1); rm();
+  cv().pointerup(ev({pointerType: 'touch'}));
+});
+
+test('tocco: due dita fanno zoom', () => {
+  reset();
+  cv().pointerdown(ev({pointerType: 'touch', pointerId: 1, clientX: 250}));
+  cv().pointerdown(ev({pointerType: 'touch', pointerId: 2, clientX: 350}));
+  cv().pointermove(ev({pointerType: 'touch', pointerId: 2, clientX: 450}));
+  assert.ok(state.pl.vs < 2, 'le dita si allontanano: zoom in');
+  cv().pointerup(ev({pointerType: 'touch', pointerId: 1})); cv().pointerup(ev({pointerType: 'touch', pointerId: 2}));
+  assert.equal(plane.touches().size, 0);
+});
+
+test('pressione lunga: dopo 450 ms imposta la sonda, annullata da blocksProbe o cancelLongPress', () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    reset(); cv().pointerdown(ev({pointerType: 'touch'})); mock.timers.tick(449); assert.equal(legacyBridge.isDot(), false);
+    mock.timers.tick(1); assert.equal(legacyBridge.isDot(), true); cv().pointerup(ev({pointerType: 'touch'}));
+    reset(); let blocks = true; const rm = plane.addPointerHandler({blocksProbe: () => blocks});
+    cv().pointerdown(ev({pointerType: 'touch'})); mock.timers.tick(500); assert.equal(legacyBridge.isDot(), false); cv().pointerup(ev({pointerType: 'touch'}));
+    blocks = false; cv().pointerdown(ev({pointerType: 'touch'})); plane.cancelLongPress(); mock.timers.tick(500);
+    assert.equal(legacyBridge.isDot(), false); cv().pointerup(ev({pointerType: 'touch'})); rm();
+  } finally { mock.timers.reset() }
+});
+
+test('legacy.js e root-tools.js non assegnano puntatori sul piano né usano più gli host TP/hz/pxu', () => {
+  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+  assert.equal(/pc\.onpointer|pc\.addEventListener\('(pointer|wheel)/.test(s), false);
+  assert.equal(/RT\.(mouse|t)(Down|Move|Up)\b/.test(s), false);
+  const t = readFileSync(new URL('../../src/tools/root-tools.js', import.meta.url), 'utf8');
+  assert.equal(/H\.(TP|hz|pxu|lpms|cancelLP)\b/.test(t), false);
+  assert.ok(/addPointerHandler\(/.test(t));
 });

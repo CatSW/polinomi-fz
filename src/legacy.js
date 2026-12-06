@@ -28,7 +28,7 @@ Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
 Object.assign(state.pl,{probe:[.55,.85],vcx:0,vcy:0,vs:1.8});
 let ci=0;
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
-mountView('plane',$('wp'),{state,host:{css:v=>css(v),itEff:()=>ITeff(),bcols:()=>bcols(),pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u),drawSurf:()=>drawSurf(),renderPlan:()=>renderPlan(),syncPl:()=>syncPl()}});
+mountView('plane',$('wp'),{state,host:{css:v=>css(v),itEff:()=>ITeff(),bcols:()=>bcols(),pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u),drawSurf:()=>drawSurf(),renderPlan:()=>renderPlan(),syncPl:()=>syncPl(),chip:()=>chip(),markTouch:()=>{lastTouch=Date.now()}}});
 mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>setLv(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
 /* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). Restano nel legacy drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D) e refCirc. */
 const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m);
@@ -52,10 +52,9 @@ function colorAt(x,y){if(state.pl.mode==='dom'){const f=F(x,y);return pcol(Math.
  return getAnalysis().roots.length?bcols()[nearest(px,py)]:[.2,.2,.25]}
 function renderPlan(){PB.glDraw();drawPlan();chip()}
 /* 1.9: il piano non è più necessariamente quadrato (schermo intero): vs = semi-estensione del lato corto; px per unità = lato corto/(2·vs) */
-const pxu=r=>Math.min(r.width,r.height)/(2*state.pl.vs),p2z=(cx,cy)=>{const r=pc.getBoundingClientRect(),k=pxu(r);return[state.pl.vcx+(cx-r.left-r.width/2)/k,state.pl.vcy-(cy-r.top-r.height/2)/k]};
-let hv=null;const hz=e=>p2z(e.clientX,e.clientY);const hasMouse=()=>!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
+const hasMouse=()=>!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
 function chip(){const z=state.s3.R/state.pl.vs;$('gpuv').textContent=(PB.hasGL()?'GPU WebGL2':PB.glErr())+` · zoom ×${z.toFixed(z<100?1:0)} · ${itLabel()}`;
- let s='Cursore: ?';const q=hv||(PB.isDot()&&!hasMouse()?state.pl.probe:null);$('curp').classList.toggle('on',!!q&&!hv);if(q){const a=curItems(q[0],q[1],F(q[0],q[1]),0);if(a)s=curHTML(a)}$('chipv').innerHTML=s;eolFix($('chipv'))}
+ let s='Cursore: ?';const hv=PB.hover(),q=hv||(PB.isDot()&&!hasMouse()?state.pl.probe:null);$('curp').classList.toggle('on',!!q&&!hv);if(q){const a=curItems(q[0],q[1],F(q[0],q[1]),0);if(a)s=curHTML(a)}$('chipv').innerHTML=s;eolFix($('chipv'))}
 function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH}=S3.cam(),{HT,BD,mmax}=S3.geo();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=dpr,zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
  const ln=(P,Q,col,w,dash)=>{const a=proj(...P,xOff),b=proj(...Q,xOff);sg.beginPath();sg.setLineDash(dash||[]);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1]);sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
  const tx=(P,s,col,al)=>{const a=proj(...P,xOff);sg.fillStyle=col;sg.textAlign=al||'center';sg.fillText(s,a[0],a[1])};
@@ -152,16 +151,15 @@ const toggleFS=el=>LY.toggleFS(el);
 $('ed-exp').onclick=()=>use('persist').exportCfg();$('shr').onclick=()=>use('persist').share();
 /* 2.5: ricostruisce mesh e grafici con la nuova f(z) senza toccare finestra, centro, zoom, quota, offset; la scala verticale (mmax) e quella del grafico di sezione restano quelle di prima, così la variazione di pendenza è visibile. Alla prossima ricostruzione per altri motivi (R, dominio, centro…) la scala torna a seguire i dati. */
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
-const RT=initRootTools({pc,glc,ed:ED,TP:()=>TP,lpms:()=>LPMS,cancelLP:()=>clearTimeout(tLP),dpr:()=>dpr,hz:e=>hz(e),pxu:r=>pxu(r),DQ,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
+const RT=initRootTools({pc,glc,ed:ED,dpr:()=>dpr,DQ,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
  drawPlan:()=>drawPlan(),renderPlan:()=>renderPlan(),calc:()=>PB.calc(),texts:()=>texts(),build:()=>build(),drawSurf:()=>drawSurf(),rebuild:()=>rebuild(),full:()=>full(),
  setLv:v=>setLv(v),size:()=>size(),syncPl:()=>syncPl(),syncHf:()=>syncHf(),analyze:()=>analyze(),autoView:()=>autoView(),cplx:(a,b)=>cplx(a,b),toggleFS:w=>toggleFS(w),split:()=>LY.isSplit()});
 
 
 /* ---- «Attiva la spunta» nel box Punto scelto: attiva i bacini di Newton ---- */
 
-/* T4.2: pick, sposta e cancella vivono in tools/root-tools.js; il dispatch dei gesti sul piano (pc.onpointer*, TP) resta qui fino a S10 e passa da RT. */
+/* T4.2: pick, sposta e cancella vivono in tools/root-tools.js; i gesti sul piano (puntatore, tocco, rotellina) sono di plane (T5.1b2) e root-tools vi si registra con addPointerHandler. */
 {const sp=syncPl;syncPl=function(){sp();RT.syncPl()}}
-{const d=tpDown,m=tpMove,u=tpUp;tpDown=function(e){d(e);RT.tDown(e)};tpMove=function(e){if(RT.tMove(e))return;m(e)};tpUp=function(e){RT.tUp(e);u(e)}}
 $('fsp').onclick=()=>toggleFS($('wp'));
 
 /* Sincronizzazione controlli pannello 3D */
@@ -209,28 +207,8 @@ $('gl').onchange=e=>{const v=e.target.value;$('mn').classList.toggle('r3',v==='3
 /* Gestione apertura/chiusura pannelli flottanti 3D */
 
 
-const setP=e=>{if(state.pl.mode!=='new')return;state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();probeUpdate()};
-const setPT=e=>{state.pl.probe=p2z(e.clientX,e.clientY);state.pl.START=state.pl.probe.slice();PB.setDot(true);probeUpdate();chip()};
-let pan=null,probing=false,lastTouch=0;pc.oncontextmenu=e=>e.preventDefault();
-const LPMS=450,LPPX=10;
-const zoomAt=(cx,cy,f)=>{const[px,py]=p2z(cx,cy),nv=Math.min(Math.max(8,state.s3.R/.225),Math.max(2e-4,state.pl.vs*f));state.pl.vcx=px-(px-state.pl.vcx)*nv/state.pl.vs;state.pl.vcy=py-(py-state.pl.vcy)*nv/state.pl.vs;state.pl.vs=nv;PB.stopTween()};
-const panBy=(dx,dy)=>{const k=pxu(pc.getBoundingClientRect());state.pl.vcx-=dx/k;state.pl.vcy+=dy/k;PB.stopTween()};
-/* tocco sul piano: un dito sposta, due dita fanno pizzico (zoom + sposta), pressione lunga = punto giallo (solo con Bacini di Newton) */
-const TP=new Map();let tLP=null,tProbe=false,tMid=null;
-const tMD=()=>{const[a,b]=[...TP.values()];return[(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(a.x-b.x,a.y-b.y)||1]};
-function tpDown(e){lastTouch=Date.now();TP.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false});clearTimeout(tLP);tProbe=false;hv=null;
- if(TP.size===1){tLP=setTimeout(()=>{const p=TP.size===1&&[...TP.values()][0];if(p&&!p.moved&&!RT.pickActive()&&!RT.delActive()){tProbe=true;if(navigator.vibrate)navigator.vibrate(12);setPT({clientX:p.x,clientY:p.y})}},LPMS)}
- else if(TP.size===2){tProbe=false;tMid=tMD()}}
-function tpMove(e){const p=TP.get(e.pointerId);if(!p)return;const ox=p.x,oy=p.y;p.x=e.clientX;p.y=e.clientY;
- if(TP.size>=2){const m=tMD();panBy(m[0]-tMid[0],m[1]-tMid[1]);zoomAt(m[0],m[1],tMid[2]/m[2]);tMid=m;renderPlan();return}
- if(tProbe){setPT(e);return}
- let dx,dy;if(!p.moved){if(Math.hypot(p.x-p.x0,p.y-p.y0)<LPPX)return;p.moved=true;clearTimeout(tLP);dx=p.x-p.x0;dy=p.y-p.y0}else{dx=p.x-ox;dy=p.y-oy}
- panBy(dx,dy);renderPlan()}
-function tpUp(e){TP.delete(e.pointerId);clearTimeout(tLP);if(TP.size===0)tProbe=false;else if(TP.size===1){const p=[...TP.values()][0];p.x0=p.x;p.y0=p.y;p.moved=true}}
-pc.onpointerdown=e=>{try{pc.setPointerCapture(e.pointerId)}catch(_){}if(e.pointerType==='touch'){tpDown(e);return}if(RT.mouseDown(e))return;if(e.button===0&&!e.shiftKey){probing=true;setPT(e)}else pan=[e.clientX,e.clientY]};
-pc.onpointerleave=()=>{hv=null;chip()};pc.onpointermove=e=>{if(e.pointerType==='touch'){tpMove(e);return}if(RT.mouseMove(e))return;hv=pan?null:hz(e);chip();if(probing)setPT(e);else if(pan){panBy(e.clientX-pan[0],e.clientY-pan[1]);pan=[e.clientX,e.clientY];renderPlan()}};
-pc.onpointerup=pc.onpointercancel=e=>{if(e.pointerType==='touch'){tpUp(e);return}if(RT.mouseUp(e))return;probing=false;pan=null};
-pc.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*.0015));renderPlan()},{passive:false});
+let lastTouch=0;
+const LPMS=use('plane').longPressMs(),LPPX=use('plane').longPressPx();
 /* pannello 3D (tre pagine, range pdg, centro, qualità) e gesti sul canvas 3D: views/surface3d/panel.js */
 PN=initPanel({CLIM,LPMS,LPPX,full:()=>full(),fullLv:()=>fullLv(),setLv:v=>setLv(v),setRv:(v,s)=>setRv(v,s),rTog:()=>rTog(),rSync:s=>rSync(s),clR:v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100,touchAge:()=>Date.now()-lastTouch,markTouch:()=>{lastTouch=Date.now()}});
 /* pannello del piano: copie speculari dei controlli (le originali restano la fonte di verità) */
@@ -268,7 +246,7 @@ $('curpg').innerHTML=CUR_GH;$('rcg').innerHTML=CUR_GH;$('rcg2').innerHTML=CUR_GH
 function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il pannello dei dati in basso',b=$('rfs-pos');$('rfs').classList.toggle('dn',fsDown);b.title=t;b.setAttribute('aria-label',t);b.firstElementChild.style.transform=fsDown?'rotate(180deg)':''}
 $('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
-{const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){hv=null;SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
+{const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){PB.clearHover();SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
 PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();use('persist').loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
