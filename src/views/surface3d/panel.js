@@ -2,22 +2,35 @@
  * views/surface3d/panel.js — pannello «Controlli Vista 3D» (tre pagine), centro della finestra, range pdg, qualità grafica e gesti sul canvas 3D.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: collega i controlli p-* del pannello (Vista, Dettaglio, Qualità) e i gesti di mouse/tocco su #surf (rotazione, zoom, pizzico, pan con tasto destro/Maiusc/pressione lunga, pick).
- *   Le copie nella barra (r, lv, h, dm, hf, up, l, a, an, rc) e i servizi condivisi col piano (setLv, setRv, rTog, full, fullLv) restano nel legacy e arrivano da host.
+ *   Dal T5.1c1 contiene anche la scala R (rScale, rSync, setRv, rTog), la quota (setLv), i controlli r, lv, fit, s1 e le copie pl-r/pl-rn/pl-rl del piano, esposti come servizio «panel3d».
+ *   Le altre copie della barra (h, dm, hf, up, l, a, an, rc) e i servizi full, fullLv restano nel legacy e arrivano da host.
  *   Resta nel legacy il cablaggio di p-pp, p-sc e Ctrl+R (condivisi col pannello del piano o globali).
  * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/gfx/yoff, pl.probe (via ponte)
  * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
- * @provides: nessuno  @uses: legacyView (ponte transitorio: controlli e funzioni della barra), host iniettato (full, fullLv, setLv, setRv, rTog, rSync, clR, touchAge, markTouch, costanti)
- * Import: kernel ($), state (state), surface3d (legacyBridge, transitorio)
- * Id DOM posseduti: surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
+ * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR}  @uses: legacyView (ponte transitorio: ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, touchAge, markTouch, costanti)
+ * Import: kernel ($, registerPersist, provide, use), state (state, getAnalysis), surface3d (legacyBridge, transitorio)
+ * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
  * Persistenza (T4.5): registra la fetta «view.s3» (chiavi R, level, height, offset, domain, halfPlane, aboveLevel, phasePalette, bands, logHeight, realCurves3D, autoRotate, animate, graphics, camera, center3D); fasi: centro, range, dominio, barra, altezza, grafica, quota.
  * Export: initPanel(host) -> {cenSync, syncWire, initQuality, dragging, takePanDirty}
  * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
  */
-import {$, registerPersist, use} from '../../core/kernel.js';
-import {state} from '../../core/state.js';
+import {$, registerPersist, provide, use} from '../../core/kernel.js';
+import {state, getAnalysis} from '../../core/state.js';
 import {legacyBridge as S3} from './surface3d.js';
 
+/* ---- scala R (10/100) e quota del livello (T5.1c1): servizio «panel3d», disponibile dal caricamento del modulo; setR richiede initPanel (host rebuild/resetView) ---- */
+let hostP=null,RSC=10,ci=0;
+const rFmt=v=>String(+v.toFixed(2));
+const clR=v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100;
+function rScale(m){RSC=m;$('r').max=m;$('p-r').max=m;$('pl-r').max=m}
+function rSync(src){$('r').value=state.s3.R;$('p-r').value=state.s3.R;$('pl-r').value=state.s3.R;for(const n of[$('p-rn'),$('pl-rn')])if(src!=='n'||document.activeElement!==n)n.value=rFmt(state.s3.R);$('rv').textContent=rFmt(state.s3.R)}
+function setRv(v,src){if(!hostP)throw new Error('panel3d.setR: initPanel non ancora chiamato');v=clR(v);if(v>10&&RSC<100)rScale(100);state.s3.R=v;rSync(src);hostP.resetView();hostP.rebuild()}
+const rTog=()=>{if(RSC===10)rScale(100);else if(state.s3.R<=10)rScale(10);rSync()};
+const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
+provide('panel3d',{setR:setRv,setLevel:setLv,rScale,rSync,toggleScale:rTog,clampR:clR});
+
 export function initPanel(h){
+ hostP=h;
  const sc=$('surf'),{CLIM,LPMS,LPPX}=h,build=()=>S3.build(),heights=()=>S3.heights(),drawSurf=()=>S3.drawSurf();
  let panDirty=false,pan3=null,rcSeen=false,drag=null;
 
@@ -31,15 +44,27 @@ export function initPanel(h){
  $('p-off').ondblclick=()=>S3.setOff(S3.calibOff());
 
  /* ---- range pdg: etichetta (scala 10/100), campo numerico, slider; i duplicati del pannello del piano restano nel legacy ---- */
- for(const id of['p-rl']){$(id).onclick=e=>{e.preventDefault();h.rTog()};$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();h.rTog()}}}
+ for(const id of['p-rl']){$(id).onclick=e=>{e.preventDefault();rTog()};$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();rTog()}}}
  {const rn=$('p-rn');
-  rn.oninput=()=>{const v=parseFloat(rn.value);if(!isFinite(v)||v<.1||v>100)return;if(h.clR(v)!==state.s3.R)h.setRv(v,'n')};
-  rn.onchange=()=>{const v=parseFloat(rn.value);if(!isFinite(v)){h.rSync();return}if(h.clR(v)!==state.s3.R)h.setRv(v);else h.rSync()};
-  rn.addEventListener('wheel',e=>{if(document.activeElement!==rn)return;e.preventDefault();h.setRv(state.s3.R+(e.deltaY<0?.05:-.05))},{passive:false})}
- $('p-r').oninput=e=>h.setRv(+e.target.value,'s');
+  rn.oninput=()=>{const v=parseFloat(rn.value);if(!isFinite(v)||v<.1||v>100)return;if(clR(v)!==state.s3.R)setRv(v,'n')};
+  rn.onchange=()=>{const v=parseFloat(rn.value);if(!isFinite(v)){rSync();return}if(clR(v)!==state.s3.R)setRv(v);else rSync()};
+  rn.addEventListener('wheel',e=>{if(document.activeElement!==rn)return;e.preventDefault();setRv(state.s3.R+(e.deltaY<0?.05:-.05))},{passive:false})}
+ $('p-r').oninput=e=>setRv(+e.target.value,'s');
+
+ /* ---- barra: R, quota, «Adatta», «Livello critico» e le copie r/rn/rl nel pannello del piano (T5.1c1) ---- */
+ for(const id of['pl-rl']){$(id).onclick=e=>{e.preventDefault();rTog()};$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();rTog()}}}
+ {const rn=$('pl-rn');
+  rn.oninput=()=>{const v=parseFloat(rn.value);if(!isFinite(v)||v<.1||v>100)return;if(clR(v)!==state.s3.R)setRv(v,'n')};
+  rn.onchange=()=>{const v=parseFloat(rn.value);if(!isFinite(v)){rSync();return}if(clR(v)!==state.s3.R)setRv(v);else rSync()};
+  rn.addEventListener('wheel',e=>{if(document.activeElement!==rn)return;e.preventDefault();setRv(state.s3.R+(e.deltaY<0?.05:-.05))},{passive:false})}
+ $('pl-r').oninput=e=>setRv(+e.target.value,'s');
+ $('r').oninput=e=>setRv(+e.target.value,'s');
+ $('lv').oninput=e=>{setLv(+e.target.value);h.fullLv()};
+ $('fit').onclick=()=>{let m=0;for(const r of getAnalysis().roots)m=Math.max(m,Math.hypot(r[0]-state.s3.cx3,r[1]-state.s3.cy3));for(const p of getAnalysis().crit.realExtrema)m=Math.max(m,Math.hypot(p.x-state.s3.cx3,state.s3.cy3));setRv(Math.max(.5,Math.min(6,m>0?Math.ceil(m*13)/10:1.6)),'f')};
+ $('s1').onclick=()=>{if(getAnalysis().crit.values.length){setLv(getAnalysis().crit.values[ci%getAnalysis().crit.values.length]);ci++;h.full()}};
 
  /* ---- quota, altezza, dominio, metà piano, sopra la quota, altezza logaritmica, rotazione, anima, curve reali (copie della barra) ---- */
- $('p-lv').oninput=e=>{h.setLv(+e.target.value);h.fullLv()};
+ $('p-lv').oninput=e=>{setLv(+e.target.value);h.fullLv()};
  $('p-h').oninput=e=>{state.s3.hs=+e.target.value;$('h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};
  $('p-h').onchange=()=>{build();drawSurf()};
  $('p-dm').onchange=e=>{state.s3.polar=e.target.value==='1';$('dm').value=e.target.value;build();h.full()};
@@ -63,12 +88,12 @@ export function initPanel(h){
   set:(o,opt)=>{const V=use('legacyView'),{ev,sl,ck,sel}=V,rb=!!(opt&&opt.rebuild),ph=opt&&opt.phase;
    switch(ph){
     case 'centro':{const c3=o.center3D;if(c3){if(c3.re!==state.s3.cx3||c3.im!==state.s3.cy3){state.s3.cx3=c3.re;state.s3.cy3=state.s3.half?0:c3.im;if(!rb&&o.R===undefined)build()}}else if(rb){state.s3.cx3=state.s3.cy3=0}cenSync();break}
-    case 'range':if(o.R!==undefined){V.rScale(o.R>10?100:10);V.setRv(o.R,'v')}else if(rb)V.rebuild();break;
+    case 'range':if(o.R!==undefined){rScale(o.R>10?100:10);setRv(o.R,'v')}else if(rb)h.rebuild();break;
     case 'dominio':if(o.domain!==undefined)sel('dm',o.domain==='polar'?'1':'0');if(o.halfPlane!==undefined&&!$('hf').disabled)ck('hf',o.halfPlane);break;
     case 'barra':sel('up',o.aboveLevel);sel('pp',o.phasePalette);ck('c',o.bands);ck('l',o.logHeight);ck('rc',o.realCurves3D);ck('a',o.autoRotate);ck('an',o.animate);break;
     case 'altezza':if(o.height!==undefined){sl('h',o.height);ev('h','change')}break;
     case 'grafica':if(o.graphics){const q=o.graphics;ck('p-sm',q.smooth);ck('p-lu',q.upperLight);ck('p-ld',q.lowerLight);ck('p-bu',q.softboxUpper);ck('p-bd',q.softboxLower);ck('p-lm',q.lightMarkers);if(q.intensity)for(const[k,id]of[['spotUpper','p-lu-i'],['softboxUpper','p-bu-i'],['spotLower','p-ld-i'],['softboxLower','p-bd-i']])if(q.intensity[k]!==undefined)sl(id,q.intensity[k]);if(q.material)sel('p-mt',q.material)}break;
-    case 'quota':if(o.level!==undefined)V.setLv(o.level);if(o.offset!==undefined){state.s3.yoff=o.offset;$('p-off').value=state.s3.yoff;$('p-offv').textContent=state.s3.yoff.toFixed(2)}if(o.camera){state.s3.yaw=o.camera.yaw;state.s3.pitch=o.camera.pitch;state.s3.zoom=o.camera.zoom}break;
+    case 'quota':if(o.level!==undefined)setLv(o.level);if(o.offset!==undefined){state.s3.yoff=o.offset;$('p-off').value=state.s3.yoff;$('p-offv').textContent=state.s3.yoff.toFixed(2)}if(o.camera){state.s3.yaw=o.camera.yaw;state.s3.pitch=o.camera.pitch;state.s3.zoom=o.camera.zoom}break;
     default:throw new Error('view.s3: fase sconosciuta: '+ph)}}});
 
  /* ---- gesti sul 3D: tocco (un dito ruota, due dita pizzico, pressione lunga = punto giallo con Bacini di Newton), mouse (trascina ruota, tasto destro/Maiusc sposta, rotella zoom) ---- */

@@ -26,10 +26,9 @@ const CLIM=1e6;
 let dpr=1,PN=null,FB=null,fbP=null;
 Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
 Object.assign(state.pl,{probe:[.55,.85],vcx:0,vcy:0,vs:1.8});
-let ci=0;
 const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
 mountView('plane',$('wp'),{state,host:{css:v=>css(v),itEff:()=>ITeff(),bcols:()=>bcols(),pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u),drawSurf:()=>drawSurf(),renderPlan:()=>renderPlan(),syncPl:()=>syncPl(),vistaIntera:()=>vistaIntera(),chip:()=>chip(),markTouch:()=>{lastTouch=Date.now()}}});
-mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>setLv(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
+mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>use('panel3d').setLevel(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
 /* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). Restano nel legacy drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D) e refCirc. */
 const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m);
 function build(){S3.build()}function heights(){S3.heights()}function drawSurf(){S3.drawSurf()}function setOff(v){S3.setOff(v)}function calibOff(){return S3.calibOff()}
@@ -116,7 +115,6 @@ const full=()=>{analyze();PB.calc();texts();SB.pre();SB.sync();renderPlan();draw
 const rebuild=()=>{analyze();build();full()};
 function size(){dpr=Math.min(2,window.devicePixelRatio||1);SB.setDpr(dpr);PB.setDpr(dpr);S3.setDpr(dpr);{const q0=pc.parentNode.getBoundingClientRect(),w=Math.round(q0.width*dpr),h=Math.round(q0.height*dpr);pc.width=glc.width=w;pc.height=glc.height=h}const q=sc.getBoundingClientRect();sc.width=Math.round(q.width*dpr);sc.height=Math.round(q.height*dpr);sb.width=sgl.width=sc.width;sb.height=sgl.height=sc.height;
  const rw=Math.round(rl.getBoundingClientRect().width*dpr);rl.width=rw;rl.height=Math.round(rl.getBoundingClientRect().height*dpr)||rw;if(S3.hasMesh()){build();full()}}
-const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
 const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;PB.stopTween();state.sec.rx=null};
 /* ===== Coefficienti complessi, conversioni, nuovo editor di f(z) (bozza + conferma) ===== */
 const hasIm=()=>state.poly.KJ.some(v=>v!==0);
@@ -136,13 +134,13 @@ function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();let m=0;for(const r of
  setR(Math.max(.5,Math.min(10,m>0?Math.ceil(m*13)/10:1.6)));
  const cv=getAnalysis().crit.values.length?Math.max(...getAnalysis().crit.values):0;
  for(let i=0;i<8&&state.s3.R<10&&+$('lv').max<=cv*1.02;i++)setR(Math.min(10,Math.round(state.s3.R*13)/10));   // la quota deve poter stare sopra l’ultimo valore critico
- setLv((cv+S3.mmax())/2);full();setOff(calibOff())}
+ use('panel3d').setLevel((cv+S3.mmax())/2);full();setOff(calibOff())}
 /* ---- Salvataggio/caricamento JSON e link condivisibili (versione 1.1; superficie 3D WebGL dalla 1.2) ---- */
 $('rdm').textContent='Guida - Ver. '+APPV;
 /* T4.5: persistenza = fette per modulo (editor: «f»; panel, plane, section, layout: «view.*»); ordine di applicazione e codec in persist/persist.js. Il legacy tiene solo il ponte transitorio «legacyView» (controlli e funzioni che i moduli non possiedono ancora) e, a vista applicata, ridisegna. */
 {const ev=(id,t)=>$(id).dispatchEvent(new Event(t,{bubbles:true})),sl=(id,v)=>{$(id).value=v;ev(id,'input')},
  ck=(id,v)=>{if(v===undefined||$(id).checked===v)return;$(id).checked=v;ev(id,'change')},sel=(id,v)=>{if(v===undefined||$(id).value===v)return;$(id).value=v;ev(id,'change')};
- provide('legacyView',{ev,sl,ck,sel,rScale:m=>rScale(m),setRv:(v,s)=>setRv(v,s),setLv:v=>setLv(v),rebuild:()=>rebuild(),planViewSet:()=>{state.sec.rx=null}})}
+ provide('legacyView',{ev,sl,ck,sel,planViewSet:()=>{state.sec.rx=null}})}
 bus.on('view:applied',()=>{syncPl();full()});
 initPersist({draft,draftCfg,edStatus,isZeroF,autoView:()=>autoView(),
  textFallback:(D,t,m)=>{const ta=$('ed-txt');ta.value=t;D.text=t;D.txtEdit=false;ta.focus();ta.select();edStatus(m)}});
@@ -153,7 +151,7 @@ $('ed-exp').onclick=()=>use('persist').exportCfg();$('shr').onclick=()=>use('per
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
 const RT=initRootTools({pc,glc,ed:ED,dpr:()=>dpr,DQ,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
  drawPlan:()=>drawPlan(),renderPlan:()=>renderPlan(),calc:()=>PB.calc(),texts:()=>texts(),build:()=>build(),drawSurf:()=>drawSurf(),rebuild:()=>rebuild(),full:()=>full(),
- setLv:v=>setLv(v),size:()=>size(),syncPl:()=>syncPl(),syncHf:()=>syncHf(),analyze:()=>analyze(),autoView:()=>autoView(),cplx:(a,b)=>cplx(a,b),toggleFS:w=>toggleFS(w),split:()=>LY.isSplit()});
+ setLv:v=>use('panel3d').setLevel(v),size:()=>size(),syncPl:()=>syncPl(),syncHf:()=>syncHf(),analyze:()=>analyze(),autoView:()=>autoView(),cplx:(a,b)=>cplx(a,b),toggleFS:w=>toggleFS(w),split:()=>LY.isSplit()});
 
 
 /* ---- «Attiva la spunta» nel box Punto scelto: attiva i bacini di Newton ---- */
@@ -166,20 +164,6 @@ $('fsp').onclick=()=>toggleFS($('wp'));
 /* ---- Range pdg (R), 1.8: fondo scala 10 o 100 (clic sull'etichetta), valore al centesimo da input numerico.
    R è lo stato; slider (step 0,1), input numerico (step 0,05) e slider nascosto #r sono solo viste di R.
    Scala 100 anche per valori importati o digitati > 10; la scala ridotta non tronca mai un valore > 10 (resta estesa finché R non rientra). ---- */
-let RSC=10;
-const rFmt=v=>String(+v.toFixed(2));
-function rScale(m){RSC=m;$('r').max=m;$('p-r').max=m;$('pl-r').max=m}
-function rSync(src){$('r').value=state.s3.R;$('p-r').value=state.s3.R;$('pl-r').value=state.s3.R;for(const n of[$('p-rn'),$('pl-rn')])if(src!=='n'||document.activeElement!==n)n.value=rFmt(state.s3.R);$('rv').textContent=rFmt(state.s3.R)}
-function setRv(v,src){v=Math.round(Math.max(.1,Math.min(100,v))*100)/100;if(v>10&&RSC<100)rScale(100);state.s3.R=v;rSync(src);resetView();rebuild()}
-const rTog=()=>{if(RSC===10)rScale(100);else if(state.s3.R<=10)rScale(10);rSync()};
-for(const id of['pl-rl']){$(id).onclick=e=>{e.preventDefault();rTog()};$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();rTog()}}}
-{const cl=v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100;for(const rn of[$('pl-rn')]){
- rn.oninput=()=>{const v=parseFloat(rn.value);if(!isFinite(v)||v<.1||v>100)return;if(cl(v)!==state.s3.R)setRv(v,'n')};
- rn.onchange=()=>{const v=parseFloat(rn.value);if(!isFinite(v)){rSync();return}if(cl(v)!==state.s3.R)setRv(v);else rSync()};
- rn.addEventListener('wheel',e=>{if(document.activeElement!==rn)return;e.preventDefault();setRv(state.s3.R+(e.deltaY<0?.05:-.05))},{passive:false})}}
-$('pl-r').oninput=e=>setRv(+e.target.value,'s');
-$('r').oninput=e=>setRv(+e.target.value,'s');
-$('lv').oninput=e=>{setLv(+e.target.value);fullLv()};
 $('h').oninput=e=>{state.s3.hs=+e.target.value;$('p-h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};$('h').onchange=()=>{build();drawSurf()};
 $('dm').onchange=e=>{state.s3.polar=e.target.value==='1';$('p-dm').value=e.target.value;build();full()};
 $('hf').onchange=e=>{state.s3.half=e.target.checked;$('p-hf').checked=state.s3.half;if(state.s3.half)state.s3.cy3=0;cenSync();build();full()};
@@ -188,12 +172,10 @@ $('l').onchange=e=>{state.s3.lg=e.target.checked;$('p-l').checked=state.s3.lg;bu
 $('a').onchange=e=>{state.s3.auto=e.target.checked;$('p-a').checked=state.s3.auto};
 $('an').onchange=e=>{state.s3.anim=e.target.checked;$('p-an').checked=state.s3.anim};
 
-$('fit').onclick=()=>{let m=0;for(const r of getAnalysis().roots)m=Math.max(m,Math.hypot(r[0]-state.s3.cx3,r[1]-state.s3.cy3));for(const p of getAnalysis().crit.realExtrema)m=Math.max(m,Math.hypot(p.x-state.s3.cx3,state.s3.cy3));setRv(Math.max(.5,Math.min(6,m>0?Math.ceil(m*13)/10:1.6)),'f')};
 $('bn').onchange=e=>{state.pl.mode=e.target.checked?'new':'dom';const nw=state.pl.mode==='new';for(const i of['it','pb','d1','st','rs'])$(i).disabled=!nw;$('pp').disabled=nw;$('c').disabled=nw;rebuild()};
 $('pp').onchange=e=>{state.s3.pph=e.target.value;build();full()};$('pb').onchange=e=>{state.pl.pbs=e.target.value;build();full()};
 $('c').onchange=e=>{state.s3.cont=e.target.checked;renderPlan()};
 $('rc').onchange=e=>{state.s3.showR=e.target.checked;$('p-rc').checked=state.s3.showR;drawSurf()};
-$('s1').onclick=()=>{if(getAnalysis().crit.values.length){setLv(getAnalysis().crit.values[ci%getAnalysis().crit.values.length]);ci++;full()}};
 const vistaIntera=()=>{resetView();renderPlan();SB.draw()};$('vi').onclick=vistaIntera;
 $('fsr').onclick=()=>toggleFS($('wr'));document.addEventListener('fullscreenchange',()=>setTimeout(size,80));
 
@@ -210,7 +192,7 @@ $('gl').onchange=e=>{const v=e.target.value;$('mn').classList.toggle('r3',v==='3
 let lastTouch=0;
 const LPMS=use('plane').longPressMs(),LPPX=use('plane').longPressPx();
 /* pannello 3D (tre pagine, range pdg, centro, qualità) e gesti sul canvas 3D: views/surface3d/panel.js */
-PN=initPanel({CLIM,LPMS,LPPX,full:()=>full(),fullLv:()=>fullLv(),setLv:v=>setLv(v),setRv:(v,s)=>setRv(v,s),rTog:()=>rTog(),rSync:s=>rSync(s),clR:v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100,touchAge:()=>Date.now()-lastTouch,markTouch:()=>{lastTouch=Date.now()}});
+PN=initPanel({CLIM,LPMS,LPPX,full:()=>full(),fullLv:()=>fullLv(),rebuild:()=>rebuild(),resetView:()=>resetView(),touchAge:()=>Date.now()-lastTouch,markTouch:()=>{lastTouch=Date.now()}});
 /* pannello del piano: copie speculari dei controlli (le originali restano la fonte di verità) */
 const plp=$('plan-panel');
 function syncPl(){{const q=$('p-pp'),o=$('pp');if(q.value!==o.value)q.value=o.value;q.disabled=o.disabled}PB.syncPanel()}
@@ -226,7 +208,7 @@ function tfc(x,y){const f=v=>String(+v.toFixed(3)).replace('-','−');return f(x
 function cenSync(){if(PN)PN.cenSync()}
 (function loop(ts){PB.tweenStep(ts);
  if(PN.takePanDirty()){build();S3.markDirty()}
- const spin=state.s3.auto&&!PN.dragging();if(spin)state.s3.yaw+=.008;if(state.s3.anim){setLv(.1+(Math.max(.2,state.s3.lg?Math.expm1(.6*Math.log1p(S3.mmax())):.6*S3.mmax())-.1)*(.5+.5*Math.cos(ts/1300)));fullLv()}else if(spin||S3.isDirty())drawSurf();if(plp.classList.contains('open'))syncPl();requestAnimationFrame(loop)})(0);
+ const spin=state.s3.auto&&!PN.dragging();if(spin)state.s3.yaw+=.008;if(state.s3.anim){use('panel3d').setLevel(.1+(Math.max(.2,state.s3.lg?Math.expm1(.6*Math.log1p(S3.mmax())):.6*S3.mmax())-.1)*(.5+.5*Math.cos(ts/1300)));fullLv()}else if(spin||S3.isDirty())drawSurf();if(plp.classList.contains('open'))syncPl();requestAnimationFrame(loop)})(0);
 new ResizeObserver(()=>{if(DQ.on)return;size()}).observe($('mn'));
 const themeRefresh=()=>{for(const k in CC)delete CC[k];drawSurf();SB.draw()};new MutationObserver(themeRefresh).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeRefresh);
@@ -236,7 +218,7 @@ function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il
 $('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
 {const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){PB.clearHover();SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
-PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());rSync();use('persist').loadHash();
+PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());use('panel3d').rSync();use('persist').loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
 /* 2.5: etichetta f(z) = apre/chiude il pannello; formula = alterna forma normale e fattorizzata (anche a pannello chiuso) */

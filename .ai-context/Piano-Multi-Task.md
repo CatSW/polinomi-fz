@@ -2,7 +2,7 @@
 title: Piano Multi-Task Esploratore f(z) 3.0 - Modularizzazione
 solution: polinomi-fz
 release_target: Esploratore di polinomi 3.0
-updated: 2026-12-05
+updated: 2026-12-06
 status: IN_PROGRESS
 workflow: TDM 1.0
 ---
@@ -547,53 +547,82 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
 
 ## M5 - Chiusura
 <next_task>
-### T5.1 - S11 Rimozione del legacy e chiusura (R2)
-- **Rischio**: R2 (presuppone T4.5: senza di esso nel legacy resta la persistenza)
-- **Obiettivo**: Rimuovere `src/legacy.js`, completare lint, standalone finale, documentazione, README/Guida, CHANGELOG 3.0, impostare `APPV = 3.0`. `check_deps.py` verde; 2.9 e 3.0 equivalenti sui golden; piano e governance allineati.
-- **File toccati**:
-  - `src/legacy.js` (rimozione)
-  - `src/main.js` (bootstrap completo)
-  - `src/editor/editor.js` e `data/presets.json` (preset con un'unica sorgente, vedi passo 5)
-  - `tests/unit/` (test che leggono `legacy.js`, ad es. `plane.test.mjs`, e `persist-presets.test.mjs`)
-  - `Changelog.md` (o `Documentation/Changelog.md`) — solo delta 3.0
-  - README / Guida (senza riferimenti AI/workflow)
-  - Eventuali docs finali
-  - `APPV` (oggi `export const APPV` in `persist.js`) / version string nell'entry
-- **Fuori scope esplicito**:
-  - Nessuna nuova funzionalità
-  - Non toccare i golden di riferimento 2.9
-- **Input da task precedenti**:
-  - Tutti i moduli L0-L3 presenti e funzionanti
-  - Contratto e module-map
-  - Invarianti di governance (APPV resta 2.9 fino a questo task)
-  - Debito T4.3: i preset sono duplicati (`PRE`/`TIP` in `editor.js` e `data/presets.json`); un test li tiene allineati finché non c'è una sola sorgente.
-- **Passi**:
-  1. Completare `main.js` come unico bootstrap; eliminare legacy.
-  2. Lint e `check_deps.py` finali.
-  3. Standalone finale funzionante.
-  4. Aggiornare o eliminare i test unit che leggono `src/legacy.js`, rimuovendo i riferimenti al legacy.
-  5. Preset a sorgente unica: l'editor li legge da `data/presets.json` (nel bootstrap, senza rendere asincrono l'avvio dell'editor), si rimuovono `PRE`/`TIP`, il test di allineamento diventa un test di forma. Se il caricamento di dati non è compatibile con lo standalone, incorporare i preset in fase di `make_standalone.py`.
-  6. Aggiornare Changelog con sezione 3.0 («suddivisione interna in moduli, nessuna modifica funzionale»); le correzioni di T5.2 compaiono in una sezione «Correzioni» separata.
-  7. Aggiornare README/Guida (solo prodotto, niente AI).
-  8. Impostare APPV/version a 3.0.
-  9. Verifica golden 3.0 vs baseline 2.9.
-  10. Allineamento piano e SOLUTION_GOVERNANCE (a cura utente per marker e status).
-- **Comandi di verifica**:
-  - `python tools/check_deps.py`
-  - `python tools/capture_golden.py --check`
-  - `node --test tests/unit`
-  - Confronto funzionale 2.9 vs 3.0
-- **Criteri di «fatto»**:
-  - Nessun legacy residuo.
-  - check_deps e golden verdi.
-  - 2.9 e 3.0 equivalenti.
-  - APPV = 3.0.
-  - Preset con una sola sorgente.
-  - Documentazione prodotto pulita.
-- **Rollback**: non previsto in chiusura; in caso di problemi gravi ripristinare da git prima del commit di chiusura.
-- **Extra Startup Files**:
-  - .ai-context/docs/core-contract.md
-  - .ai-context/docs/module-map.md
+### T5.1 - S11 Rimozione del legacy e chiusura (R2, spezzato in sotto-task)
+
+Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei moduli già pronti: conteneva ancora logica viva senza proprietario (gesti e sonda del piano, pannello del piano, controlli 3D, `drawSurf2D`/`refCirc`/`DQ`, orchestrazione e loop). T5.1 resta il task-contenitore; il lavoro è suddiviso nei sotto-task qui sotto, ciascuno con commit `[PFZ-T5.1x]` e verifica locale completa (`check_deps`, `node --test` con reporter TAP, golden `--check`, tutti gli `tests/e2e/*.py`). Il criterio di chiusura di T5.1 è quello originale: `src/legacy.js` rimosso, `check_deps.py` verde, 2.9 e 3.0 equivalenti sui golden, standalone, documentazione, `APPV = 3.0`. Le correzioni di T5.2 vengono dopo la chiusura di T5.1f.
+
+**Regole valide per tutti i sotto-task**
+- Nessun import tra moduli L2: i moduli si parlano con i servizi del kernel (`use`/`provide`), con gli eventi del bus o con l'host transitorio fornito dal legacy.
+- L'host del legacy e il servizio transitorio `legacyView` possono solo restringersi, mai crescere (eccezione: un membro nuovo di host è ammesso se serve a spostare un blocco e sparisce in T5.1e).
+- Ogni spostamento è alla lettera: le formule e le sequenze di eventi non cambiano. Dove possibile un test di parità (vecchio vs nuovo) o un test unit con DOM finto.
+- Un sotto-task R3 (contratto o comportamento globale) richiede perimetro negativo esplicito, riga in §8 del contratto e rollback `git revert`.
+
+**Stato al 2026-12-06**
+| Sotto-task | Contenuto | Rischio | Stato |
+|---|---|---|---|
+| T5.1a | `text/readout.js` (L0): `tf`, `ticks`, `fmt`, `cP`, `ang1`, `curItems`, `curHTML` | R1 | fatto |
+| T5.1b1 | sonda di Newton in `plane`; `text/newton.js` (L0) | R2 | fatto |
+| T5.1b2 | gesti sul piano in `plane`; `root-tools` con `addPointerHandler` (regola 7 del contratto) | R3 | fatto |
+| T5.1b3 | pannello del piano (`plan-panel`, specchi `pl-*`, pagine, apertura) in `plane` | R2 | fatto |
+| T5.1c1 | scala R e quota in `panel.js`, servizio `panel3d`; controlli `r`, `lv`, `fit`, `s1`, `pl-r`/`pl-rn`/`pl-rl` | R3 | consegnato (da verificare e committare) |
+| T5.1c2 | altri controlli della barra 3D | R2 | da fare |
+| T5.1c3 | controlli della modalità Newton | R2 | da fare |
+| T5.1d | disegno 2D sul 3D, qualità dinamica, colori | R2 | da fare |
+| T5.1e | `main.js` e rimozione del legacy | R3 | da fare |
+| T5.1f | preset a sorgente unica, standalone, test, Changelog 3.0, README/Guida, `APPV` | R2 | da fare |
+
+---
+
+### T5.1c2 - Controlli della barra 3D in `panel.js` (R2)
+- **Rischio**: R2 (spostamento di handler; il contratto non cambia).
+- **Obiettivo**: i controlli `h`, `dm`, `hf`, `up`, `l`, `a`, `an`, `rc` della barra e `syncHf` passano da `legacy.js` a `panel.js`, che già possiede le copie `p-*`. Il legacy non assegna più handler a questi id.
+- **File toccati**: `src/views/surface3d/panel.js` (oggi ~16,5 KB, limite del modulo da rispettare), `src/legacy.js`, `tests/unit/panel3d.test.mjs` (nuovi casi), documenti (`module-map.md`, riga in §8 del contratto).
+- **Dettagli da rispettare**:
+  - `hf` impone `cy3 = 0`, chiama `cenSync()`, `build()` e `full()` (host); `dm` chiama `build()` e `full()`; `h` ha `oninput` (heights + drawSurf) e `onchange` (build + drawSurf).
+  - `syncHf` dipende dai coefficienti non reali (`state.poly.KJ`): resta chiamato dal legacy (avvio, editor, root-tools via host) finché non c'è main.js; in `panel.js` è esposto da `panel3d` (nuovo membro `syncHf`) e l'host `syncHf` del legacy lo inoltra.
+  - Le fasi `dominio`, `barra`, `altezza` della fetta `view.s3` continuano a usare `ev/sl/ck/sel` di `legacyView` (spariscono in T5.1e).
+- **Fuori scope esplicito**: `bn`, `it`, `pb`, `pp`, `c` (T5.1c3); nessuna modifica a formule o ordine degli eventi.
+- **Input da task precedenti**: servizio `panel3d` (T5.1c1); host di `initPanel` ridotto a `full`, `fullLv`, `rebuild`, `resetView`, `touchAge`, `markTouch`, costanti.
+- **Verifica**: `FromLlm-T5_1c2-verify.py`; in particolare `panel_e2e.py`, `surface3d_e2e.py`, `fallback2d_e2e.py`, `persist_e2e.py`.
+
+### T5.1c3 - Controlli della modalità Newton (R2)
+- **Rischio**: R2 (`bn` chiama `rebuild`, ma via host).
+- **Obiettivo**: `bn`, `it`, `pb`, `c` passano a `plane`; `pp` (fase di colore, `state.s3.pph`) a `panel.js` con la sua copia `p-pp` (oggi in `syncPl` e in `$('p-pp').onchange` nel legacy). `capt()`/`tfc()` (didascalie dipendenti dalla modalità) restano in attesa di T5.1e se toccano elementi di altre viste.
+- **File toccati**: `src/views/plane/plane.js`, `src/views/surface3d/panel.js`, `src/legacy.js`, test unit, documenti.
+- **Dettagli da rispettare**:
+  - `bn` onchange: `state.pl.mode`, abilita/disabilita `it`, `pb`, `d1`, `st`, `rs` (attivi solo in modalità Newton), disabilita `pp` e `c` in Newton, poi `rebuild()` (host).
+  - `syncPl` del legacy si riduce a `PB.syncPanel()` più l'hook di `root-tools` (resta fino a T5.1e).
+  - `plane.js` ha oggi ~27 KB: se lo spostamento supera il limite del modulo, i controlli vanno in `views/plane/controls.js` (stessa fetta, L2) e non in `plane.js`.
+- **Verifica**: come T5.1c2, con attenzione a `plane_e2e.py`, `root_tools_e2e.py`, `editor_tools_e2e.py`.
+
+### T5.1d - Disegno 2D sul 3D, qualità dinamica e colori (R2)
+- **Rischio**: R2.
+- **Obiettivo**: fuori dal legacy `drawSurf2D` (fasi bg/fg), `refCirc`, `setGL3`, `loadFB`, `DQ` (qualità dinamica) e gli helper di colore `PALTIP`, `bcols`, `pcol`, `colorAt`.
+- **File toccati**: nuovo modulo L2 `src/views/surface3d/overlay2d.js` per `drawSurf2D`/`refCirc` (non va in `surface3d.js`, già a ~30,4 KB); `colorAt`/`pcol`/`bcols` in un modulo L0/L1 puro da decidere nel task (`colorAt` dipende da `state.poly` e da Newton: passare i dati come argomenti, come in `text/newton.js`); `DQ` dove vive già la qualità (`panel.js`) o in un modulo proprio; `src/legacy.js`, host di `surface3d` e di `plane` (`drawSurf2D`, `colorAt`, `setGL3`, `dqOn`), test unit, documenti.
+- **Dettagli da rispettare**: `drawSurf2D` legge il cammino e il punto della sonda (`plane`: `legacyBridge.getPath`/`isDot` oggi) e usa le funzioni di proiezione di `surface3d`; le fasi `bg`/`fg` sono comuni a WebGL2 e Canvas 2D (`fallback2d.js`).
+- **Verifica**: `surface3d_e2e.py`, `fallback2d_e2e.py` (forzando l'assenza di WebGL2), golden.
+
+### T5.1e - `main.js` e rimozione del legacy (R3)
+- **Rischio**: R3 (cambia il flusso di disegno e di avvio; tocca il contratto).
+- **Obiettivo**: `src/main.js` diventa l'unico bootstrap; `src/legacy.js` è rimosso; l'entry HTML carica `src/main.js`; spariscono gli host transitori e `legacyView`.
+- **Contenuto da portare in `main.js`** (o nei moduli proprietari): `analyze`, `texts`, `full`, `fullLv`, `rebuild` (verso `requestDraw` del kernel dove opportuno), `size`, loop `requestAnimationFrame`, `ResizeObserver`, aggiornamento del tema, didascalie (`capt`, `tfc`), `chip`/`eolFix`/`eolAll`, posizione del pannello dei dati (`fsPos`), tasto Ctrl+R, testi di versione (`rdm`, `vpre`), `bus.on('view:applied')`, cablaggio di editor, layout e root-tools, sequenza di avvio (`initGL` … `loadHash`).
+- **`legacyView`**: `ev/sl/ck/sel` e `planViewSet` spariscono; le fette di persist impostano i controlli o lo stato direttamente (decidere nel task: helper condiviso `shared/dom.js` oppure proprietà del modulo che possiede il controllo).
+- **Perimetro negativo**: nessun cambio di comportamento osservabile, di formato JSON o di link condivisi; non si toccano i golden 2.9; `APPV` resta 2.9 fino a T5.1f.
+- **Rollback**: `git revert` del commit; l'entry torna a `src/legacy.js`.
+- **Verifica**: tutti gli e2e e i golden; avvio senza errori di pagina/console; test unit che leggono `legacy.js` aggiornati o rimossi (vedi T5.1f passo 4, anticipato se serve).
+
+### T5.1f - Chiusura di T5.1 (R2)
+- **Rischio**: R2.
+- **Obiettivo**: passi 2-8 del T5.1 originale: lint e `check_deps.py` finali; standalone finale funzionante (`tools/make_standalone.py` oggi non risolve import statici né `fetch`: va esteso, o i preset incorporati in fase di build); test unit che leggono `src/legacy.js` aggiornati o rimossi; preset a sorgente unica (`data/presets.json` letto da `editor.js`, rimosse `PRE`/`TIP`, test di allineamento che diventa test di forma); Changelog con sezione 3.0 («suddivisione interna in moduli, nessuna modifica funzionale»; le correzioni di T5.2 in una sezione «Correzioni» separata); README e Guida (solo prodotto); `APPV` e version string a 3.0.
+- **Fuori scope esplicito**: nessuna nuova funzionalità; non toccare i golden 2.9.
+
+---
+
+**Debito e note per la sessione successiva**
+- `tests/e2e/*.py`: tutti usano `ThreadingTCPServer` (il server a thread singolo causava timeout casuali di avvio pagina). `persist_e2e.py` impiega ~115 s anche così: non è un difetto, ha attese reali.
+- Il bundler non segnala file richiesti ma assenti (`src/main.js` non esiste ancora): controllare sempre che ogni percorso richiesto sia nel bundle.
+- Procedura per ogni sotto-task: context-request → context-out → ZIP `FromLlm-<id>.zip` con file modificati e script `.turbo-ai/temp/FromLlm-<id>-verify.py` → `ToLlm.txt` → commit `[PFZ-<id>]`.
+- Prossimo task da avviare in nuova sessione: **T5.1c2** (dopo verde e commit di T5.1c1). File probabili per la context-request: `src/views/surface3d/panel.js`, `src/legacy.js` (già nel bundle di avvio sessione), `src/views/surface3d/surface3d.js`, `tests/unit/panel3d.test.mjs`, `tests/e2e/panel_e2e.py`.
 </next_task>
 ---
 
