@@ -2,14 +2,14 @@
  * views/plane/plane.js — vista «plane»: piano di Gauss (bacini/colori di fase in WebGL2, griglia, etichette, radici) e servizio di conversione/overlay.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: disegna la base del piano (GL + canvas 2D) e, dopo di essa nello stesso frame, gli overlay registrati con addOverlay(); sostituisce il monkey-patch di drawPlan.
- *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl, chip, markTouch);
- *   pannello Radici e pannello piano (syncPl) restano nel legacy; qui sono la sonda di Newton (cammino, #probe, st/rs/d1, tween) e i gesti sul canvas (mouse, tocco, rotellina); draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
+ *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl, vistaIntera, chip, markTouch);
+ *   il pannello Radici e l'orchestrazione di syncPl restano nel legacy; qui sono il pannello del piano (specchio dei controlli, pagine, apertura), la sonda di Newton (cammino, #probe, st/rs/d1, tween) e i gesti sul canvas (mouse, tocco, rotellina); draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
  * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (sonda, pan, zoom, tween)
  * @emits: nessuno  @listens: DOM (pointer*, wheel, contextmenu sul canvas #plan)
  * @provides: plane {toComplex, fromComplex, unitPx, addOverlay, addPointerHandler, touches, cancelLongPress, longPressMs, longPressPx}  @uses: legacyView (ponte transitorio: controlli Newton, sec.rx)
  * Persistenza (T4.5): registra la fetta «view.pl» (chiavi newton, plan, probe); fasi: newton-off, newton, piano, sonda.
  * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
- * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1; gli altri id del piano restano nel legacy fino a main.js
+ * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1, plan-panel, toggle-plan, close-plan, pl-* (tranne quelli di root-tools: pl-pick, pl-mv, pl-del, pl-delnote); gli altri id del piano restano nel legacy fino a main.js
  * Export: legacyBridge (transitorio)
  * Test: tests/unit/plane.test.mjs, tests/e2e/plane_e2e.py
  */
@@ -178,6 +178,22 @@ function bindGestures(){
  pc.addEventListener('pointerup',up);pc.addEventListener('pointercancel',up);
  pc.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*.0015));H.renderPlan()},{passive:false})}
 
+/* ---- pannello del piano (T5.1b3): specchio dei controlli principali, pagine «Generale»/«Newton», apertura e chiusura ---- */
+const PLM=[['bn'],['it','itv'],['pb'],['pp'],['c'],['lv','lvv']],PLB=['s1','st','rs','d1','fit'];
+function syncPanel(){for(const[k,b]of PLM){const o=$(k),p=$('pl-'+k);if(o.type==='range'&&p.max!==o.max)p.max=o.max;
+  if(o.type==='checkbox'){if(p.checked!==o.checked)p.checked=o.checked}else if(p.value!==o.value)p.value=o.value;
+  if(p.disabled!==o.disabled)p.disabled=o.disabled;if(b&&$('pl-'+b).textContent!==$(b).textContent)$('pl-'+b).textContent=$(b).textContent}
+ for(const k of PLB){const o=$(k),p=$('pl-'+k);if(p.disabled!==o.disabled)p.disabled=o.disabled}}
+function plPage(n){document.querySelectorAll('#pl-seg button').forEach(x=>x.setAttribute('aria-checked',x.dataset.plb===String(n)));document.querySelectorAll('#plan-panel [data-plp]').forEach(d=>d.hidden=d.dataset.plp!==String(n))}
+function bindPanel(){if(!$('plan-panel'))return;
+ for(const[k]of PLM){const o=$(k),p=$('pl-'+k);for(const t of['input','change'])p.addEventListener(t,()=>{if(o.type==='checkbox')o.checked=p.checked;else o.value=p.value;o.dispatchEvent(new Event(t,{bubbles:true}));H.syncPl()})}
+ for(const k of PLB)$('pl-'+k).onclick=()=>{$(k).click();H.syncPl()};
+ /* 2.4: «Vista intera» in entrambe le pagine del pannello: stessa funzione condivisa, mai disabilitata */
+ for(const i of['pl-vi','pl-vi2'])$(i).onclick=()=>{H.vistaIntera();H.syncPl()};
+ document.querySelectorAll('#pl-seg button').forEach(b=>b.onclick=()=>plPage(b.dataset.plb));
+ $('toggle-plan').onclick=()=>{const p=$('plan-panel');if(p.classList.contains('open'))p.classList.remove('open');else{plPage($('bn').checked?2:1);p.classList.add('open');H.syncPl()}};
+ $('close-plan').onclick=()=>$('plan-panel').classList.remove('open')}
+
 /* ---- servizio (contratto, §6): coordinate client (clientX/clientY) <-> numero complesso; unitPx = px CSS per unità; overlay dopo il disegno base ---- */
 const unit=r=>Math.min(r.width,r.height)/(2*state.pl.vs);
 const service={
@@ -193,7 +209,7 @@ const service={
  touches(){return TP},cancelLongPress(){clearTimeout(tLP)},longPressMs(){return LPMS},longPressPx(){return LPPX}
 };
 
-function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe();bindGestures()}
+function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe();bindGestures();bindPanel()}
 
 
 /* ---- persistenza (T4.5): fetta «view.pl»; i controlli di Newton, il tween e il cammino della sonda sono ancora del legacy (legacyView) ---- */
@@ -210,4 +226,4 @@ registerPersist('view.pl',{version:2,
 registerView('plane',{mount,resize(){},draw(){}});
 provide('plane',service);
 
-export const legacyBridge={hover:()=>hv,clearHover:()=>{hv=null},calc,probeUpdate,getPath:()=>path,isDot:()=>pdot,setDot:v=>{pdot=!!v},stopTween:()=>{tw=null},dive,tweenStep,drawPlan,glDraw:()=>{if(gl)glDraw()},initGL,hasGL:()=>!!gl,glErr:()=>glErr,setDpr:v=>{dpr=v}};
+export const legacyBridge={syncPanel,hover:()=>hv,clearHover:()=>{hv=null},calc,probeUpdate,getPath:()=>path,isDot:()=>pdot,setDot:v=>{pdot=!!v},stopTween:()=>{tw=null},dive,tweenStep,drawPlan,glDraw:()=>{if(gl)glDraw()},initGL,hasGL:()=>!!gl,glErr:()=>glErr,setDpr:v=>{dpr=v}};

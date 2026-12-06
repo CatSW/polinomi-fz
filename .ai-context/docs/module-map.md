@@ -27,7 +27,7 @@ src/
       panel.html / panel.css      6/5
       fallback2d.js               8   drawSurf2D + refCirc, import() solo senza WebGL2
     plane/
-      plane.js                   17   GL bacini, etichette, overlay, servizio plane (T3.2); sonda di Newton (cammino, #probe, st/rs/d1, tween) dal T5.1b1; gesti (mouse, tocco, rotellina) e `addPointerHandler` dal T5.1b2; pannello piano e syncPl restano nel legacy
+      plane.js                   17   GL bacini, etichette, overlay, servizio plane (T3.2); sonda di Newton (cammino, #probe, st/rs/d1, tween) dal T5.1b1; gesti (mouse, tocco, rotellina) e `addPointerHandler` dal T5.1b2; pannello del piano (specchio dei controlli, pagine, apertura) dal T5.1b3; resta nel legacy l'orchestrazione di `syncPl` (p-pp, hook di root-tools)
       plane.html                  —   non creato: il markup resta nell'HTML di entry fino a main.js (come section)
     section/
       section.js                 21   stato e disegno sezione/asse reale, servizio di lettura per 3D e piano

@@ -16,19 +16,31 @@ const rect = {left: 100, top: 50, width: 400, height: 300};
 const mkCanvas = (gl2d) => { const c = {width: 800, height: 600, h: {}, getBoundingClientRect: () => rect, getContext: t => t === '2d' ? gl2d : null,
   addEventListener(t, f) { c.h[t] = f }, setPointerCapture() {}, style: {}}; return c };
 const mkBtn = () => { const b = {h: {}, addEventListener(t, f) { b.h[t] = f }}; return b };
-const els = {wp: {}, plan: mkCanvas(ctx2d), planGL: mkCanvas(null), probe: Object.assign(mkBtn(), {innerHTML: ''}), st: mkBtn(), rs: mkBtn(), d1: mkBtn(),
-  bn: {checked: false, dispatchEvent: () => {}}};
+const mkEl = (o = {}) => { const e = Object.assign({h: {}, disabled: false, hidden: false, textContent: '', dispatched: [], attrs: {},
+  addEventListener(t, f) { e.h[t] = f }, dispatchEvent(ev) { e.dispatched.push(ev.type) }, click() { if (e.onclick) e.onclick() },
+  classList: {s: new Set(), add(c) { this.s.add(c) }, remove(c) { this.s.delete(c) }, contains(c) { return this.s.has(c) }},
+  setAttribute(k, v) { e.attrs[k] = v }}, o); return e };
+const els = {wp: {}, plan: mkCanvas(ctx2d), planGL: mkCanvas(null), probe: Object.assign(mkBtn(), {innerHTML: ''}),
+  st: mkEl(), rs: mkEl(), d1: mkEl(), fit: mkEl(), s1: mkEl(), bn: mkEl({type: 'checkbox', checked: false}),
+  it: mkEl({type: 'range', value: '20', max: '40'}), itv: mkEl({textContent: '20'}), pb: mkEl({type: 'checkbox', checked: true}),
+  pp: mkEl({type: 'select-one', value: 'a'}), c: mkEl({type: 'checkbox', checked: false}), lv: mkEl({type: 'range', value: '3', max: '9'}), lvv: mkEl({textContent: '3'}),
+  'plan-panel': mkEl(), 'toggle-plan': mkEl(), 'close-plan': mkEl()};
+for (const k of ['bn', 'it', 'itv', 'pb', 'pp', 'c', 'lv', 'lvv', 's1', 'st', 'rs', 'd1', 'fit'])
+  els['pl-' + k] = mkEl({type: els[k].type, value: '', max: '0', checked: false, textContent: ''});
+els['pl-vi'] = mkEl(); els['pl-vi2'] = mkEl();
+const segs = [mkEl({dataset: {plb: '1'}}), mkEl({dataset: {plb: '2'}})], pages = [mkEl({dataset: {plp: '1'}}), mkEl({dataset: {plp: '2'}})];
 globalThis.Event = class { constructor(t) { this.type = t } };
-globalThis.document = {getElementById: id => els[id] ?? null};
+globalThis.document = {getElementById: id => els[id] ?? null,
+  querySelectorAll: sel => sel === '#pl-seg button' ? segs : sel === '#plan-panel [data-plp]' ? pages : []};
 
 const {mountView, use} = await import('../../src/core/kernel.js');
 const {state, setPoly} = await import('../../src/core/state.js');
 const {legacyBridge} = await import('../../src/views/plane/plane.js');
 
-const order = [], seen = {surf: 0, render: 0, sync: 0, chip: 0, touch: 0};
+const order = [], seen = {surf: 0, render: 0, sync: 0, chip: 0, touch: 0, vi: 0};
 const host = {
   css: v => '#123456', itEff: () => 10, bcols: () => [[1, 0, 0]],
-  drawSurf: () => { seen.surf++ }, renderPlan: () => { seen.render++ }, syncPl: () => { seen.sync++ }, chip: () => { seen.chip++ }, markTouch: () => { seen.touch++ },
+  drawSurf: () => { seen.surf++ }, renderPlan: () => { seen.render++ }, syncPl: () => { seen.sync++ }, vistaIntera: () => { seen.vi++ }, chip: () => { seen.chip++ }, markTouch: () => { seen.touch++ },
   pre: () => order.push('pre'), section: (c, p, X, Y, u) => order.push(['section', c === ctx2d, p === els.plan, typeof X, u])
 };
 setPoly({K: [-1, 1, 0, 0, 0, 0, 0, 0, 0], KJ: Array(9).fill(0)}, {source: 'test'});
@@ -228,4 +240,43 @@ test('legacy.js e root-tools.js non assegnano puntatori sul piano né usano più
   const t = readFileSync(new URL('../../src/tools/root-tools.js', import.meta.url), 'utf8');
   assert.equal(/H\.(TP|hz|pxu|lpms|cancelLP)\b/.test(t), false);
   assert.ok(/addPointerHandler\(/.test(t));
+});
+
+/* ---------- pannello del piano (T5.1b3) ---------- */
+test('pannello piano: syncPanel copia valori, massimi, testi e disabilitazioni dai controlli principali', () => {
+  els.it.disabled = true; els.st.disabled = true; els.pb.checked = true; els.bn.checked = false;
+  legacyBridge.syncPanel();
+  assert.equal(els['pl-it'].value, '20'); assert.equal(els['pl-it'].max, '40'); assert.equal(els['pl-itv'].textContent, '20');
+  assert.equal(els['pl-pb'].checked, true); assert.equal(els['pl-bn'].checked, false); assert.equal(els['pl-pp'].value, 'a');
+  assert.equal(els['pl-lv'].max, '9'); assert.equal(els['pl-lvv'].textContent, '3');
+  assert.equal(els['pl-it'].disabled, true); assert.equal(els['pl-st'].disabled, true); assert.equal(els['pl-rs'].disabled, false);
+  els.it.disabled = false; els.st.disabled = false;
+});
+
+test('pannello piano: modificare la copia aggiorna il controllo originale, lancia l’evento e risincronizza', () => {
+  seen.sync = 0; els.it.dispatched.length = 0;
+  els['pl-it'].value = '7'; els['pl-it'].h.input();
+  assert.equal(els.it.value, '7'); assert.deepEqual(els.it.dispatched, ['input']); assert.equal(seen.sync, 1);
+  els['pl-pb'].checked = false; els['pl-pb'].h.change();
+  assert.equal(els.pb.checked, false); assert.deepEqual(els.pb.dispatched, ['change']); assert.equal(seen.sync, 2);
+  els.pb.checked = true; els.it.value = '20';
+});
+
+test('pannello piano: i pulsanti copia inoltrano il clic, «Vista intera» usa la funzione condivisa', () => {
+  seen.sync = 0; seen.vi = 0; let n = 0; els.fit.click = () => { n++ };
+  els['pl-fit'].onclick(); assert.equal(n, 1); assert.equal(seen.sync, 1);
+  els['pl-vi'].onclick(); els['pl-vi2'].onclick(); assert.equal(seen.vi, 2); assert.equal(seen.sync, 3);
+});
+
+test('pannello piano: apertura sulla pagina «Newton» se i bacini sono attivi, altrimenti «Generale»; chiusura', () => {
+  const panel = els['plan-panel'];
+  els.bn.checked = false; els['toggle-plan'].onclick();
+  assert.equal(panel.classList.contains('open'), true); assert.deepEqual(pages.map(d => d.hidden), [false, true]);
+  assert.deepEqual(segs.map(b => b.attrs['aria-checked']), [true, false]);
+  els['toggle-plan'].onclick(); assert.equal(panel.classList.contains('open'), false);
+  els.bn.checked = true; els['toggle-plan'].onclick();
+  assert.deepEqual(pages.map(d => d.hidden), [true, false]); assert.deepEqual(segs.map(b => b.attrs['aria-checked']), [false, true]);
+  segs[0].onclick(); assert.deepEqual(pages.map(d => d.hidden), [false, true]);
+  els['close-plan'].onclick(); assert.equal(panel.classList.contains('open'), false);
+  els.bn.checked = false;
 });
