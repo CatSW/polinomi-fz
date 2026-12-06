@@ -3,13 +3,13 @@
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: collega i controlli p-* del pannello (Vista, Dettaglio, Qualità) e i gesti di mouse/tocco su #surf (rotazione, zoom, pizzico, pan con tasto destro/Maiusc/pressione lunga, pick).
  *   Dal T5.1c1 contiene anche la scala R (rScale, rSync, setRv, rTog), la quota (setLv), i controlli r, lv, fit, s1 e le copie pl-r/pl-rn/pl-rl del piano, esposti come servizio «panel3d».
- *   Le altre copie della barra (h, dm, hf, up, l, a, an, rc) e i servizi full, fullLv restano nel legacy e arrivano da host.
+ *   Dal T5.1c2 anche i controlli della barra h, dm, hf, up, l, a, an, rc e syncHf (coefficienti non reali); i servizi full, fullLv, rebuild arrivano da host.
  *   Resta nel legacy il cablaggio di p-pp, p-sc e Ctrl+R (condivisi col pannello del piano o globali).
  * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/gfx/yoff, pl.probe (via ponte)
  * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
- * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR}  @uses: legacyView (ponte transitorio: ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, touchAge, markTouch, costanti)
+ * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR, syncHf}  @uses: legacyView (ponte transitorio: ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, touchAge, markTouch, costanti)
  * Import: kernel ($, registerPersist, provide, use), state (state, getAnalysis), surface3d (legacyBridge, transitorio)
- * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
+ * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), h, hv, dm, hf, up, l, a, an, rc (barra), surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
  * Persistenza (T4.5): registra la fetta «view.s3» (chiavi R, level, height, offset, domain, halfPlane, aboveLevel, phasePalette, bands, logHeight, realCurves3D, autoRotate, animate, graphics, camera, center3D); fasi: centro, range, dominio, barra, altezza, grafica, quota.
  * Export: initPanel(host) -> {cenSync, syncWire, initQuality, dragging, takePanDirty}
  * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
@@ -27,7 +27,10 @@ function rSync(src){$('r').value=state.s3.R;$('p-r').value=state.s3.R;$('pl-r').
 function setRv(v,src){if(!hostP)throw new Error('panel3d.setR: initPanel non ancora chiamato');v=clR(v);if(v>10&&RSC<100)rScale(100);state.s3.R=v;rSync(src);hostP.resetView();hostP.rebuild()}
 const rTog=()=>{if(RSC===10)rScale(100);else if(state.s3.R<=10)rScale(10);rSync()};
 const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
-provide('panel3d',{setR:setRv,setLevel:setLv,rScale,rSync,toggleScale:rTog,clampR:clR});
+/* metà piano non disponibile con coefficienti non reali (T5.1c2): chiamato dal legacy (avvio, editor, root-tools) finché non c'è main.js */
+const hasIm=()=>state.poly.KJ.some(v=>v!==0);
+const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
+provide('panel3d',{setR:setRv,setLevel:setLv,rScale,rSync,toggleScale:rTog,clampR:clR,syncHf});
 
 export function initPanel(h){
  hostP=h;
@@ -63,7 +66,17 @@ export function initPanel(h){
  $('fit').onclick=()=>{let m=0;for(const r of getAnalysis().roots)m=Math.max(m,Math.hypot(r[0]-state.s3.cx3,r[1]-state.s3.cy3));for(const p of getAnalysis().crit.realExtrema)m=Math.max(m,Math.hypot(p.x-state.s3.cx3,state.s3.cy3));setRv(Math.max(.5,Math.min(6,m>0?Math.ceil(m*13)/10:1.6)),'f')};
  $('s1').onclick=()=>{if(getAnalysis().crit.values.length){setLv(getAnalysis().crit.values[ci%getAnalysis().crit.values.length]);ci++;h.full()}};
 
- /* ---- quota, altezza, dominio, metà piano, sopra la quota, altezza logaritmica, rotazione, anima, curve reali (copie della barra) ---- */
+ /* ---- barra (T5.1c2): altezza, dominio, metà piano, sopra la quota, altezza logaritmica, rotazione, anima, curve reali; ogni handler aggiorna la copia p-* ---- */
+ $('h').oninput=e=>{state.s3.hs=+e.target.value;$('p-h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};$('h').onchange=()=>{build();drawSurf()};
+ $('dm').onchange=e=>{state.s3.polar=e.target.value==='1';$('p-dm').value=e.target.value;build();h.full()};
+ $('hf').onchange=e=>{state.s3.half=e.target.checked;$('p-hf').checked=state.s3.half;if(state.s3.half)state.s3.cy3=0;cenSync();build();h.full()};
+ $('up').onchange=e=>{state.s3.upm=e.target.value;$('p-up').value=state.s3.upm;drawSurf()};
+ $('l').onchange=e=>{state.s3.lg=e.target.checked;$('p-l').checked=state.s3.lg;build();drawSurf()};
+ $('a').onchange=e=>{state.s3.auto=e.target.checked;$('p-a').checked=state.s3.auto};
+ $('an').onchange=e=>{state.s3.anim=e.target.checked;$('p-an').checked=state.s3.anim};
+ $('rc').onchange=e=>{state.s3.showR=e.target.checked;$('p-rc').checked=state.s3.showR;drawSurf()};
+
+ /* ---- quota, altezza, dominio, metà piano, sopra la quota, altezza logaritmica, rotazione, anima, curve reali (copie nel pannello) ---- */
  $('p-lv').oninput=e=>{setLv(+e.target.value);h.fullLv()};
  $('p-h').oninput=e=>{state.s3.hs=+e.target.value;$('h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};
  $('p-h').onchange=()=>{build();drawSurf()};

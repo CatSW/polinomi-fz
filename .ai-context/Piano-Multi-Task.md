@@ -564,8 +564,8 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
 | T5.1b1 | sonda di Newton in `plane`; `text/newton.js` (L0) | R2 | fatto |
 | T5.1b2 | gesti sul piano in `plane`; `root-tools` con `addPointerHandler` (regola 7 del contratto) | R3 | fatto |
 | T5.1b3 | pannello del piano (`plan-panel`, specchi `pl-*`, pagine, apertura) in `plane` | R2 | fatto |
-| T5.1c1 | scala R e quota in `panel.js`, servizio `panel3d`; controlli `r`, `lv`, `fit`, `s1`, `pl-r`/`pl-rn`/`pl-rl` | R3 | consegnato (da verificare e committare) |
-| T5.1c2 | altri controlli della barra 3D | R2 | da fare |
+| T5.1c1 | scala R e quota in `panel.js`, servizio `panel3d`; controlli `r`, `lv`, `fit`, `s1`, `pl-r`/`pl-rn`/`pl-rl` | R3 | fatto |
+| T5.1c2 | altri controlli della barra 3D | R2 | consegnato (da verificare e committare) |
 | T5.1c3 | controlli della modalità Newton | R2 | da fare |
 | T5.1d | disegno 2D sul 3D, qualità dinamica, colori | R2 | da fare |
 | T5.1e | `main.js` e rimozione del legacy | R3 | da fare |
@@ -622,7 +622,7 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
 - `tests/e2e/*.py`: tutti usano `ThreadingTCPServer` (il server a thread singolo causava timeout casuali di avvio pagina). `persist_e2e.py` impiega ~115 s anche così: non è un difetto, ha attese reali.
 - Il bundler non segnala file richiesti ma assenti (`src/main.js` non esiste ancora): controllare sempre che ogni percorso richiesto sia nel bundle.
 - Procedura per ogni sotto-task: context-request → context-out → ZIP `FromLlm-<id>.zip` con file modificati e script `.turbo-ai/temp/FromLlm-<id>-verify.py` → `ToLlm.txt` → commit `[PFZ-<id>]`.
-- Prossimo task da avviare in nuova sessione: **T5.1c2** (dopo verde e commit di T5.1c1). File probabili per la context-request: `src/views/surface3d/panel.js`, `src/legacy.js` (già nel bundle di avvio sessione), `src/views/surface3d/surface3d.js`, `tests/unit/panel3d.test.mjs`, `tests/e2e/panel_e2e.py`.
+- Prossimo task da avviare in nuova sessione: **T5.1c3** (dopo verde e commit di T5.1c2). 
 </next_task>
 ---
 

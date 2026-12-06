@@ -1,5 +1,5 @@
 /**
- * tests/unit/panel3d.test.mjs — test del servizio «panel3d» di views/surface3d/panel.js (scala R, quota, controlli r/lv/fit/s1, fetta view.s3) senza DOM reale.
+ * tests/unit/panel3d.test.mjs — test del servizio «panel3d» di views/surface3d/panel.js (scala R, quota, controlli r/lv/fit/s1, controlli della barra, syncHf, fetta view.s3) senza DOM reale.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Esecuzione: node --test tests/unit/panel3d.test.mjs
  */
@@ -18,6 +18,7 @@ globalThis.Event = class { constructor(t) { this.type = t } };
 const {provide, use, listPersist} = await import('../../src/core/kernel.js');
 const {state, setPoly, getAnalysis} = await import('../../src/core/state.js');
 const {initPanel} = await import('../../src/views/surface3d/panel.js');
+const {legacyBridge: S3} = await import('../../src/views/surface3d/surface3d.js');
 provide('legacyView', {ev() {}, sl() {}, ck() {}, sel() {}});
 Object.assign(state.s3, {R: 2, hs: 1, yoff: 0, lv: 1, cx3: 0, cy3: 0, half: false, gfx: {MAT: 0}});
 const P = use('panel3d');
@@ -26,7 +27,7 @@ const host = {CLIM: 1e6, LPMS: 450, LPPX: 10, full: () => log.push('full'), full
   resetView: () => log.push('resetView'), touchAge: () => 1e9, markTouch() {}};
 
 test('panel3d: il servizio esiste dal caricamento del modulo, setR prima di initPanel lancia', () => {
-  assert.deepEqual(Object.keys(P).sort(), ['clampR', 'rScale', 'rSync', 'setLevel', 'setR', 'toggleScale']);
+  assert.deepEqual(Object.keys(P).sort(), ['clampR', 'rScale', 'rSync', 'setLevel', 'setR', 'syncHf', 'toggleScale']);
   assert.throws(() => P.setR(2), /initPanel non ancora chiamato/);
   initPanel(host);
 });
@@ -85,8 +86,45 @@ test('fetta view.s3: fase «range» e fase «quota»', () => {
   sl.set({level: 2}, {phase: 'quota'}); assert.equal(state.s3.lv, 2);
 });
 
+test('barra 3D: h, dm, hf, up, l, a, an, rc aggiornano stato, copia p-* e ridisegno', () => {
+  const sp = {}; for (const k of ['build', 'heights', 'drawSurf']) { sp[k] = S3[k]; S3[k] = () => log.push(k); }
+  try {
+    log.length = 0; els.h.oninput({target: {value: '1.5'}});
+    assert.equal(state.s3.hs, 1.5); assert.equal(els['p-h'].value, 1.5); assert.equal(els.hv.textContent, '1.50'); assert.equal(els['p-hv'].textContent, '1.50');
+    assert.deepEqual(log, ['heights', 'drawSurf']);
+    log.length = 0; els.h.onchange(); assert.deepEqual(log, ['build', 'drawSurf']);
+    log.length = 0; els.dm.onchange({target: {value: '0'}}); assert.equal(state.s3.polar, false); assert.equal(els['p-dm'].value, '0'); assert.deepEqual(log, ['build', 'full']);
+    els.dm.onchange({target: {value: '1'}}); assert.equal(state.s3.polar, true);
+    Object.assign(state.s3, {cy3: 0.7}); log.length = 0; els.hf.onchange({target: {checked: true}});
+    assert.equal(state.s3.half, true); assert.equal(els['p-hf'].checked, true); assert.equal(state.s3.cy3, 0); assert.equal(els['p-cy'].disabled, true); assert.deepEqual(log, ['build', 'full']);
+    els.hf.onchange({target: {checked: false}}); assert.equal(state.s3.half, false); assert.equal(els['p-hf'].checked, false); assert.equal(els['p-cy'].disabled, false);
+    log.length = 0; els.up.onchange({target: {value: 'no'}}); assert.equal(state.s3.upm, 'no'); assert.equal(els['p-up'].value, 'no'); assert.deepEqual(log, ['drawSurf']);
+    log.length = 0; els.l.onchange({target: {checked: false}}); assert.equal(state.s3.lg, false); assert.equal(els['p-l'].checked, false); assert.deepEqual(log, ['build', 'drawSurf']);
+    log.length = 0; els.a.onchange({target: {checked: true}}); assert.equal(state.s3.auto, true); assert.equal(els['p-a'].checked, true);
+    els.an.onchange({target: {checked: true}}); assert.equal(state.s3.anim, true); assert.equal(els['p-an'].checked, true); assert.deepEqual(log, []);
+    els.rc.onchange({target: {checked: false}}); assert.equal(state.s3.showR, false); assert.equal(els['p-rc'].checked, false); assert.deepEqual(log, ['drawSurf']);
+  } finally { Object.assign(S3, sp); }
+});
+
+test('syncHf: con coefficienti non reali spegne e disabilita «metà piano», altrimenti riabilita', () => {
+  setPoly({K: [0, -3, 0, 1, 0, 0, 0, 0, 0], KJ: [0, 1, 0, 0, 0, 0, 0, 0, 0]}, {source: 'test'});
+  state.s3.half = true; els.hf.checked = els['p-hf'].checked = true; P.syncHf();
+  assert.equal(state.s3.half, false); assert.equal(els.hf.checked, false); assert.equal(els['p-hf'].checked, false);
+  assert.equal(els.hf.disabled, true); assert.equal(els['p-hf'].disabled, true);
+  assert.match(els.hf.title, /coefficienti non reali/); assert.equal(els['p-hf'].title, els.hf.title);
+  setPoly({K: [0, -3, 0, 1, 0, 0, 0, 0, 0], KJ: Array(9).fill(0)}, {source: 'test'}); P.syncHf();
+  assert.equal(els.hf.disabled, false); assert.equal(els['p-hf'].disabled, false); assert.equal(els.hf.title, '');
+});
+
 test('legacy.js non definisce più la scala né i controlli r/lv/fit/s1', () => {
   const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
   assert.equal(/function rScale|function rSync|function setRv|const setLv=|const rTog=/.test(s), false);
   assert.equal(/\$\('(r|lv|fit|s1|pl-r|pl-rl)'\)\.(oninput|onclick)=/.test(s), false);
+});
+
+test('legacy.js non assegna più handler ai controlli della barra né definisce syncHf', () => {
+  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+  assert.equal(/\$\('(h|dm|hf|up|l|a|an|rc)'\)\.on(input|change)=/.test(s), false);
+  assert.equal(/const hasIm=|function heights\(/.test(s), false);
+  assert.equal(/const syncHf=\(\)=>use\('panel3d'\)\.syncHf\(\)/.test(s), true);
 });

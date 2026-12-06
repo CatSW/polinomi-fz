@@ -31,7 +31,7 @@ mountView('plane',$('wp'),{state,host:{css:v=>css(v),itEff:()=>ITeff(),bcols:()=
 mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>use('panel3d').setLevel(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
 /* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). Restano nel legacy drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D) e refCirc. */
 const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m);
-function build(){S3.build()}function heights(){S3.heights()}function drawSurf(){S3.drawSurf()}function setOff(v){S3.setOff(v)}function calibOff(){return S3.calibOff()}
+function build(){S3.build()}function drawSurf(){S3.drawSurf()}function setOff(v){S3.setOff(v)}function calibOff(){return S3.calibOff()}
 const CC={},css=v=>CC[v]||(CC[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#777');
 const tr=a=>{a=a.slice();while(a.length>1&&Math.abs(a[0])<1e-12)a.shift();return a};
 const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
@@ -117,8 +117,7 @@ function size(){dpr=Math.min(2,window.devicePixelRatio||1);SB.setDpr(dpr);PB.set
  const rw=Math.round(rl.getBoundingClientRect().width*dpr);rl.width=rw;rl.height=Math.round(rl.getBoundingClientRect().height*dpr)||rw;if(S3.hasMesh()){build();full()}}
 const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;PB.stopTween();state.sec.rx=null};
 /* ===== Coefficienti complessi, conversioni, nuovo editor di f(z) (bozza + conferma) ===== */
-const hasIm=()=>state.poly.KJ.some(v=>v!==0);
-const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};
+const syncHf=()=>use('panel3d').syncHf();
 function analyze(){const v=state.poly.version;if(AV===v)return;AV=v;if(!AHOLD)SB.yForget();getAnalysis()}
 
 /* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. T4.2: gli strumenti sul piano (pick, sposta, cancella) vivono in tools/root-tools.js; qui RT = ponte transitorio. T4.3: JSON, link #v= e Condividi vivono in persist/persist.js; qui il legacy fornisce solo il ponte «legacyView» (T4.5). */
@@ -164,18 +163,9 @@ $('fsp').onclick=()=>toggleFS($('wp'));
 /* ---- Range pdg (R), 1.8: fondo scala 10 o 100 (clic sull'etichetta), valore al centesimo da input numerico.
    R è lo stato; slider (step 0,1), input numerico (step 0,05) e slider nascosto #r sono solo viste di R.
    Scala 100 anche per valori importati o digitati > 10; la scala ridotta non tronca mai un valore > 10 (resta estesa finché R non rientra). ---- */
-$('h').oninput=e=>{state.s3.hs=+e.target.value;$('p-h').value=state.s3.hs;$('hv').textContent=state.s3.hs.toFixed(2);$('p-hv').textContent=state.s3.hs.toFixed(2);heights();drawSurf()};$('h').onchange=()=>{build();drawSurf()};
-$('dm').onchange=e=>{state.s3.polar=e.target.value==='1';$('p-dm').value=e.target.value;build();full()};
-$('hf').onchange=e=>{state.s3.half=e.target.checked;$('p-hf').checked=state.s3.half;if(state.s3.half)state.s3.cy3=0;cenSync();build();full()};
-$('up').onchange=e=>{state.s3.upm=e.target.value;$('p-up').value=state.s3.upm;drawSurf()};
-$('l').onchange=e=>{state.s3.lg=e.target.checked;$('p-l').checked=state.s3.lg;build();drawSurf()};
-$('a').onchange=e=>{state.s3.auto=e.target.checked;$('p-a').checked=state.s3.auto};
-$('an').onchange=e=>{state.s3.anim=e.target.checked;$('p-an').checked=state.s3.anim};
-
 $('bn').onchange=e=>{state.pl.mode=e.target.checked?'new':'dom';const nw=state.pl.mode==='new';for(const i of['it','pb','d1','st','rs'])$(i).disabled=!nw;$('pp').disabled=nw;$('c').disabled=nw;rebuild()};
 $('pp').onchange=e=>{state.s3.pph=e.target.value;build();full()};$('pb').onchange=e=>{state.pl.pbs=e.target.value;build();full()};
 $('c').onchange=e=>{state.s3.cont=e.target.checked;renderPlan()};
-$('rc').onchange=e=>{state.s3.showR=e.target.checked;$('p-rc').checked=state.s3.showR;drawSurf()};
 const vistaIntera=()=>{resetView();renderPlan();SB.draw()};$('vi').onclick=vistaIntera;
 $('fsr').onclick=()=>toggleFS($('wr'));document.addEventListener('fullscreenchange',()=>setTimeout(size,80));
 

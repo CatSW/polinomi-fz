@@ -23,7 +23,7 @@ src/
     surface3d/
       surface3d.js               26   mesh CPU, camera, pipeline WebGL2, luci, pick, offset verticale
       shaders.js                  9   PURO: sorgenti GLSL (VSM/FSM, VSL/FSL, VSW/FSW)
-      panel.js                   16   pannello a 3 pagine, scala R e quota (servizio panel3d), r/lv/fit/s1, qualità, gesti 3D (rotazione, pinch, pan)
+      panel.js                   16   pannello a 3 pagine, scala R e quota (servizio panel3d), controlli della barra (r/lv/fit/s1, h/dm/hf/up/l/a/an/rc), syncHf, qualità, gesti 3D (rotazione, pinch, pan)
       panel.html / panel.css      6/5
       fallback2d.js               8   drawSurf2D + refCirc, import() solo senza WebGL2
     plane/
@@ -62,7 +62,7 @@ tools/       capture_golden.py · check_deps.py · make_standalone.py · (codemo
 | `newton` | passo di Newton, cammino della sonda, testi | `poly-math` | funzioni pure |
 | `palette`, `shaders` | colori, GLSL | — | dati/funzioni pure |
 | `surface3d` | `state.s3`, GL, mesh | `kernel, state, palette, shaders` | vista `surface3d`, servizio `surface3d` (pick) |
-| `panel3d` (panel.js) | `state.s3` (scala, quota, camera, centro) | `kernel, state, surface3d` | servizio `panel3d` (scala R e quota), fetta `view.s3` |
+| `panel3d` (panel.js) | `state.s3` (scala, quota, camera, centro) | `kernel, state, surface3d` | servizio `panel3d` (scala R e quota, `syncHf`), fetta `view.s3` |
 | `plane` | `state.pl`; fetta `view.pl` | `kernel, state, palette, poly-math, readout, newton` | vista `plane`, `addOverlay`, `toComplex`; fetta `view.pl` |
 | `section` | `state.sec`; fetta `view.sec` | `kernel, state` | vista `section`, servizio `section` (curva 3D, piano); fetta `view.sec` |
 | `editor` | bozza; fetta `f` | `kernel, state, poly-math, poly-text` | servizio `editor` (`isOpen`, `stageRoot`); fetta di persistenza `f` |
