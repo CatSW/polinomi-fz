@@ -131,20 +131,20 @@ test('syncPp: p-pp segue valore e stato disabilitato di pp', () => {
   els.pp.disabled = false; P.syncPp(); assert.equal(els['p-pp'].disabled, false);
 });
 
-test('legacy.js non assegna più handler a pp/p-pp e syncPl inoltra a panel3d', () => {
-  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+test('main.js non assegna più handler a pp/p-pp e syncPl inoltra a panel3d', () => {
+  const s = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
   assert.equal(/\$\('(pp|p-pp)'\)\.onchange=/.test(s), false);
   assert.equal(/function syncPl\(\)\{use\('panel3d'\)\.syncPp\(\);PB\.syncPanel\(\)\}/.test(s), true);
 });
 
-test('legacy.js non definisce più la scala né i controlli r/lv/fit/s1', () => {
-  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+test('main.js non definisce più la scala né i controlli r/lv/fit/s1', () => {
+  const s = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
   assert.equal(/function rScale|function rSync|function setRv|const setLv=|const rTog=/.test(s), false);
   assert.equal(/\$\('(r|lv|fit|s1|pl-r|pl-rl)'\)\.(oninput|onclick)=/.test(s), false);
 });
 
-test('legacy.js non assegna più handler ai controlli della barra né definisce syncHf', () => {
-  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+test('main.js non assegna più handler ai controlli della barra né definisce syncHf', () => {
+  const s = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
   assert.equal(/\$\('(h|dm|hf|up|l|a|an|rc)'\)\.on(input|change)=/.test(s), false);
   assert.equal(/const hasIm=|function heights\(/.test(s), false);
   assert.equal(/const syncHf=\(\)=>use\('panel3d'\)\.syncHf\(\)/.test(s), true);

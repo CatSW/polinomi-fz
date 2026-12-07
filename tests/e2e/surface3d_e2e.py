@@ -101,7 +101,7 @@ def main():
     ap.add_argument("--entry", default="Esploratore_di_Polinomi.html")
     args = ap.parse_args()
 
-    legacy = (ROOT / "src" / "legacy.js").read_text(encoding="utf-8")
+    legacy = (ROOT / "src" / "main.js").read_text(encoding="utf-8")
     left = sorted(set(re.findall(r"\bfunction\s+(glSurf|glMesh|glCont|densWire|initSG|lightMark|projAll|triQ|setCam|proj|hm|heights|contour|build|pick|scr2n|setOff|calibOff|drawSurf)\b", legacy)))
     wrappers = {"build", "heights", "drawSurf", "pick", "scr2n", "setOff", "calibOff"}
     check("nel legacy restano solo i ponti sottili del 3D (nessuna implementazione)", not (set(left) - wrappers), ", ".join(sorted(set(left) - wrappers)))

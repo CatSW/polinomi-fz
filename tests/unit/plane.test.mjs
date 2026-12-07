@@ -96,8 +96,8 @@ test('ponte: senza WebGL2 initGL imposta l’errore, glDraw è un no-op e lo sta
   assert.doesNotThrow(() => legacyBridge.glDraw());
 });
 
-test('legacy.js non contiene monkey-patch di drawPlan né overlay propri (dal T4.2 stanno in tools/root-tools.js)', () => {
-  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+test('main.js non contiene monkey-patch di drawPlan né overlay propri (dal T4.2 stanno in tools/root-tools.js)', () => {
+  const s = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
   assert.equal(/drawPlan\s*=\s*function/.test(s), false);
   assert.equal((s.match(/use\('plane'\)\.addOverlay\(/g) || []).length, 0);
   const t = readFileSync(new URL('../../src/tools/root-tools.js', import.meta.url), 'utf8');
@@ -233,8 +233,8 @@ test('pressione lunga: dopo 450 ms imposta la sonda, annullata da blocksProbe o 
   } finally { mock.timers.reset() }
 });
 
-test('legacy.js e root-tools.js non assegnano puntatori sul piano né usano più gli host TP/hz/pxu', () => {
-  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+test('main.js e root-tools.js non assegnano puntatori sul piano né usano più gli host TP/hz/pxu', () => {
+  const s = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
   assert.equal(/pc\.onpointer|pc\.addEventListener\('(pointer|wheel)/.test(s), false);
   assert.equal(/RT\.(mouse|t)(Down|Move|Up)\b/.test(s), false);
   const t = readFileSync(new URL('../../src/tools/root-tools.js', import.meta.url), 'utf8');

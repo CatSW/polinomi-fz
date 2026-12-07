@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 0.5 - 2026-12-07
+# Version 0.6 - 2026-12-07
 """Verifica strutturale dei moduli di src/ (regola dei livelli, niente cicli, dimensione, intestazione).
 
   check_deps.py [--root DIR]
 
 Livelli: L0 puri (poly-math, poly-text, readout, newton, palette, basin-color, shaders) · L1 kernel, state · L2 moduli di funzione
-(mai un altro L2 di un'altra fetta) · L3 main.js (può importare il legacy). src/legacy.js è transitorio: se ne controllano solo
-l'esistenza degli import e i cicli, non i livelli, la dimensione e l'intestazione.
+(mai un altro L2 di un'altra fetta) · L3 main.js (importa quel che vuole). Dal T5.1e1 src/legacy.js non esiste più: main.js è soggetto
+agli stessi controlli degli altri moduli.
 Controlli per modulo: import solo nominali (anche su più righe; niente default/namespace), nessun
 export default, nessun Proxy, nessun await di primo livello (euristica: istruzione a colonna 0),
 dimensione (avviso oltre 30 KB, errore oltre 36 KB), intestazione di contratto (<= 20 righe, campi obbligatori).
@@ -39,7 +39,6 @@ HEADER_FIELDS = ["Scopo:", "@reads", "@writes", "@emits", "@listens", "@provides
 L0 = {"src/core/poly-math.js", "src/text/poly-text.js", "src/text/readout.js", "src/text/newton.js", "src/shared/palette.js", "src/shared/basin-color.js", "src/views/surface3d/shaders.js"}
 L1 = {"src/core/kernel.js", "src/core/state.js"}
 L3 = {"src/main.js"}
-LEGACY = {"src/legacy.js"}
 # import ammessi per i moduli L1 (kernel non importa nulla; state solo kernel e L0)
 L1_ALLOWED = {"src/core/kernel.js": set(), "src/core/state.js": {"src/core/kernel.js"} | L0}
 
@@ -59,8 +58,6 @@ EXTERNAL_RE = re.compile(r'^(?:[a-z][a-z0-9+.-]*:|//|#|/)', re.I)
 
 
 def level(rel):
-    if rel in LEGACY:
-        return "legacy"
     if rel in L0:
         return "L0"
     if rel in L1:
@@ -113,7 +110,7 @@ def check(root):
         lv, text = level(rel), path.read_text(encoding="utf-8")
         deps = []
         for spec, kind in parse_imports(text):
-            if lv != "legacy" and kind != "named":
+            if kind != "named":
                 errors.append(f"{rel}: import {kind} non ammesso (solo import {{…}} nominali): «{spec}»")
             target = resolve(rel, spec, root)
             if target is None:
@@ -130,8 +127,6 @@ def check(root):
             deps.append(trel)
             errors.extend(check_rule(rel, lv, trel))
         graph[rel] = deps
-        if lv == "legacy":
-            continue
         if EXPORT_DEFAULT_RE.search(text):
             errors.append(f"{rel}: export default non ammesso")
         stripped = LINE_COMMENT_RE.sub("", BLOCK_COMMENT_RE.sub("", text))
@@ -152,10 +147,6 @@ def check(root):
 
 def check_rule(rel, lv, trel):
     tl = level(trel)
-    if tl == "legacy":                                 # main.js può avviare il legacy durante la migrazione
-        return [] if lv in ("legacy", "L3") else [f"{rel}: importa il legacy ({trel})"]
-    if lv == "legacy":
-        return []
     if lv == "L0":
         return [] if tl == "L0" else [f"{rel}: un modulo L0 importa {tl} ({trel})"]
     if lv == "L1":
@@ -166,7 +157,7 @@ def check_rule(rel, lv, trel):
         if tl == "L2" and slice_of(trel) == slice_of(rel):
             return []
         return [f"{rel}: un modulo L2 importa {tl} ({trel}): parlarsi con eventi e servizi"]
-    return []                                          # L3 importa quel che vuole (tranne il legacy, sopra)
+    return []                                          # L3 importa quel che vuole
 
 
 def check_header(rel, text):
@@ -274,7 +265,7 @@ def main():
         for w in WARNINGS:
             print("  avviso: " + w)
         return 1
-    big = max((p.stat().st_size, r) for r, p in mods.items() if level(r) != "legacy") if any(level(r) != "legacy" for r in mods) else (0, "-")
+    big = max((p.stat().st_size, r) for r, p in mods.items())
     print(f"check_deps: OK ({len(mods)} file in src/; più grande tra i moduli: {big[1]} {big[0]} byte)")
     for w in WARNINGS:
         print("  avviso: " + w)

@@ -53,8 +53,8 @@ test('it: iterazioni, etichetta itv, poi renderPlan', () => {
   assert.equal(state.pl.IT, 30); assert.equal(els.itv.textContent, 30); assert.deepEqual(log, ['renderPlan']);
 });
 
-test('legacy.js non assegna più handler a bn/pb/c/it; capt resta agganciata a bn dopo il mount del piano', () => {
-  const s = readFileSync(new URL('../../src/legacy.js', import.meta.url), 'utf8');
+test('main.js non assegna più handler a bn/pb/c/it; capt resta agganciata a bn dopo il mount del piano', () => {
+  const s = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
   assert.equal(/\$\('(bn|pb|c)'\)\.onchange=/.test(s), false);
   assert.equal(/\$\('it'\)\.oninput=/.test(s), false);
   const iMount = s.indexOf("mountView('plane'"), iCapt = s.indexOf("$('bn').addEventListener('change',capt)");

@@ -1,3 +1,16 @@
+/**
+ * main.js — bootstrap L3: collega i moduli, esegue il loop di disegno e la sequenza di avvio.
+ * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
+ * Scopo: contenuto dell'ex src/legacy.js, rinominato senza modifiche in T5.1e1 (dimensioni dei canvas, testi, didascalie, orchestrazione full/rebuild, loop, osservatori, avvio da initGL a loadHash).
+ *   Host e ponti transitori verso i moduli, e il servizio di transizione per le fette di persistenza, spariscono nei sotto-task successivi di T5.1e.
+ * @reads: state (poly, s3, pl, sec) e analisi  @writes: valori iniziali di s3 e pl, poly via setPoly, vista del piano (resetView), rotazione automatica del 3D, sec.SECV
+ * @emits: nessuno  @listens: view:applied
+ * @provides: servizio di transizione per le fette di persistenza (transitorio)  @uses: panel3d, persist, plane, layout, editor
+ * Import: editor, root-tools, poly-math, readout, palette, basin-color, surface3d, overlay2d, panel, state, kernel, persist, layout, section, plane
+ * Id DOM posseduti: dimensioni dei canvas plan, planGL, surf, surfBG, surfGL, rl; controlli gl, vi, fsp, fsr, ed-exp, shr, rfs-pos, p-sc, pl-sc; didascalie figcaption
+ * Export: nessuno (script di avvio caricato dall'entry)
+ * Test: tests/unit/*.test.mjs (alcuni ne leggono il testo), tests/e2e/*.py
+ */
 import {initEditor} from './editor/editor.js';
 import {initRootTools} from './tools/root-tools.js';
 import {F as evalF} from './core/poly-math.js';

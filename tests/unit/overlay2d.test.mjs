@@ -101,8 +101,8 @@ test('setGL3: senza WebGL2 segna #w3, scrive la didascalia, disabilita i control
 });
 
 const rd = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
-test('legacy.js non definisce più disegno 2D sul 3D, setGL3/loadFB, colori e DQ; passa da overlay2d, basin-color e root-tools', () => {
-  const s = rd('src/legacy.js');
+test('main.js non definisce più disegno 2D sul 3D, setGL3/loadFB, colori e DQ; passa da overlay2d, basin-color e root-tools', () => {
+  const s = rd('src/main.js');
   assert.equal(/function drawSurf2D|function refCirc|const setGL3=|function loadFB|function tfc|const mxA=/.test(s), false);
   assert.equal(/function pcol|const nearest=|function newton\(|const mod=|const PALTIP=/.test(s), false);
   assert.equal(/var DQ=|function ITeff|function itLabel|\bDQ\.on\b|dpr:\(\)=>dpr,DQ,/.test(s), false);
