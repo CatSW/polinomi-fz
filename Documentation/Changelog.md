@@ -5,11 +5,19 @@ author: IK0VCK
 type: changelog
 product: polinomi-fz
 license: MIT
-updated: 2026-11-15
+updated: 2026-12-07
 ---
 # Changelog Esploratore di Polinomi
 
 Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/)
+
+## [3.0] — 2026-12-07
+
+Suddivisione interna in moduli, nessuna modifica funzionale.
+
+### Modificato
+- L'applicazione è formata da più file e va servita via http(s): si usa dall'indirizzo pubblicato oppure in locale con un piccolo server (vedi README). Non si apre più con doppio clic da `file://`; l'HTML singolo delle versioni 2.x resta valido.
+- Formato JSON e link condivisi invariati: file e link 2.x si caricano.
 
 ## [2.9] — 2026-11-29
 

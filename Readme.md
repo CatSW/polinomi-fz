@@ -4,8 +4,8 @@ copyright: © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 author: IK0VCK
 product: polinomi-fz
 type: root-readme
-version: 1.6
-updated: 2026-11-22
+version: 1.7
+updated: 2026-12-07
 ---
 # [Esploratore di polinomi](https://catsw.github.io/polinomi-fz/Esploratore_di_Polinomi.html) <img src="Documentation/CatSW.png" width=30 />
 
@@ -31,11 +31,17 @@ updated: 2026-11-22
 Sfruttando Github Pages è anche possibile usare il link html comprendente le info inserite nel link per condividere un polinomio con un amico,
 basta cliccare sul pulsante di condivisione a lato del tasto Readme e ad esempio mandarglelo via whats up o altro sistema.
 
-### Uso offline
+### Uso in locale
 
-Se si vuole usarlo offline, è sufficiente scaricare il singolo file `Esploratore_di_Polinomi.html`.
-Puoi anche mandarlo via email sul tuo cellulare come allegato e scaricarlo ad esempio in Download per poterlo eseguire da tale folder.
-In modalità offline non si possono usare i link html per aprire il laboratorio su un esempio, ma si può comunque salvare la versione json dei dati per poterli ricaricare anche quando si è offline.
+L'applicazione è formata da più file e va servita via http(s): non si apre con doppio clic da `file://`.
+Per usarla in locale, dalla cartella principale del progetto si avvia un piccolo server:
+
+```
+python -m http.server 8000
+```
+
+e si apre `http://localhost:8000/Esploratore_di_Polinomi.html` nel browser.
+Anche in locale si può salvare la versione json dei dati per poterli ricaricare in seguito.
 
 ## Licenza & Note Legali
 

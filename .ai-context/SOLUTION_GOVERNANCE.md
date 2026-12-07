@@ -1,14 +1,14 @@
 ---
 title: SOLUTION_GOVERNANCE - polinomi-fz
 solution: polinomi-fz
-updated: 2026-12-06
+updated: 2026-12-07
 workflow: TDM 1.0
 ---
 # Esploratore di polinomi f(z) - Solution Governance
 
 ## Identity
 - Solution: polinomi-fz (app a file singolo 2.9 → versione modulare 3.0)
-- EntryFile: `Esploratore_di_Polinomi.html` (nome invariabile: URL GitHub Pages e link `#v=` già condivisi). Dal T1.2 è solo entry (markup + `css/base.css` + `<script type="module" src="src/legacy.js">`): serve http, non parte da `file://`.
+- EntryFile: `Esploratore_di_Polinomi.html` (nome invariabile: URL GitHub Pages e link `#v=` già condivisi). Dal T1.2 è solo entry (markup + `css/base.css` + `<script type="module" src="src/main.js">`): serve http, non parte da `file://`.
 - DefaultChangeLogPath: `Documentation/Changelog.md`
 
 ## Active Plan
@@ -27,7 +27,7 @@ workflow: TDM 1.0
 ## Invarianti (valgono fino alla chiusura del piano)
 - Zero regressioni funzionali e visive: nessuna funzione, UI, testo o ottimizzazione nuova.
 - JSON (`app:'polinomi-fz'`, `version`, `f`, `view`) e link `#v=<Base64url>` invariati; i file 2.x si caricano; `version` si confronta solo sul maggiore.
-- `APPV` resta `2.9` fino al task di chiusura (poi `3.0`).
+- `APPV` vale `3.0`.
 - Mobile: criterio `(hover:none) and (pointer:coarse)`. PC 1400×900: canvas 3D/piano/sezione 447/447/449 px (clientWidth).
 - WebGL2 invariato; fallback 2D in modulo caricato con `import()` solo se manca WebGL2.
 
@@ -35,7 +35,7 @@ workflow: TDM 1.0
 - Contratto del nucleo: `.ai-context/docs/core-contract.md`; mappa dei moduli: `.ai-context/docs/module-map.md`. Ogni modulo ha l'intestazione di contratto (≤ 20 righe).
 - Livelli: L0 puri · L1 `kernel`,`state` · L2 moduli di funzione (non importano mai un altro L2: eventi, stato, servizi) · L3 `main.js`.
 - Sottoinsieme ES stretto: solo `import {…}`/`export` nominali, niente default export, cicli, `await` di primo livello, `Proxy`. Dimensione modulo: avviso oltre 30 KB, errore oltre 36 KB (check_deps.py); oltre 30 KB annotare il debito nell'ESITO del task e spezzare quando il file ha due responsabilità distinte, non per la sola dimensione. Percorsi caldi (mesh, sezione, `F`) senza eventi.
-- I moduli puri non leggono globali: `F(Kr,Ki,x,y)` e `normHTML(Kr,Ki)` ricevono i coefficienti; `legacy.js` li avvolge finché esiste.
+- I moduli puri non leggono globali: `F(Kr,Ki,x,y)` e `normHTML(Kr,Ki)` ricevono i coefficienti; 
 - Verifica strutturale: `tools/check_deps.py` (livelli, dimensione, intestazioni, case dei percorsi contro `git ls-files`).
 
 ## Verifica e consegna

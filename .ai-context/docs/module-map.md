@@ -43,8 +43,9 @@ src/
     persist.js                   14   JSON, link #v=, Condividi, codec; consuma il registro delle fette (stima iniziale 19)
   layout/
     layout.js                    10   fullscreen, 50/50, pannelli flottanti, toolbar mobile, didascalie, scroll lock
+  data/
+    presets.json                  1   i 4 esempi (PRE) e i loro suggerimenti (TIP)
 data/
-  presets.json                    1   i 4 esempi (PRE) e i loro suggerimenti (TIP)
   view-config.schema.json         4   schema dell'export JSON (formato 2.9 congelato)
 .ai-context/docs/  core-contract.md, module-map.md
 tests/       unit/*.test.mjs (Node, moduli puri) · golden/ (da 2.9) · e2e/ (Playwright)

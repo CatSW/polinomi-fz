@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
-# persist_e2e.py 1.1.0 — parità della persistenza (T4.3, T4.5) tra app modulare e baseline 2.9.
+# persist_e2e.py 1.2.0 — parità della persistenza (T4.3, T4.5) tra app modulare e baseline 2.9.
+# T5.1f: APPV = 3.0. Il numero di versione è neutralizzato nei confronti (messaggi, link, export); i casi «versione-*» confrontano l'app modulare con la baseline su un file equivalente (BASE_VERSION).
 # Per ogni link #v=: messaggio di caricamento (lkmsg), link «Condividi» a pannello chiuso ed export JSON
 # a pannello aperto devono essere identici tra baseline e app modulare. Nessun valore assunto a priori.
 # T4.5: i casi «ord-*» sono sensibili all'ORDINE di applicazione delle fette di vista (Newton/R/quota/piano/sezione): se le fasi si scambiano, l'export differisce.
@@ -29,11 +30,13 @@ CASES = {
     'solo-f': {'app': 'polinomi-fz', 'version': '2.9', 'f': {'coeffs': [[1, 0], [0, 0], [0, 0], [1, 0]]}},
     'solo-vista': {'app': 'polinomi-fz', 'version': '2.9', 'view': VIEW},
     'senza-version': {'f': {'coeffs': [[-1, 0], [0, 0], [1, 0]]}},
-    'versione-2.99': {'version': '2.99', 'f': {'coeffs': [[-1, 0], [0, 0], [1, 0]]}},
+    'versione-2.99': {'version': '2.99', 'f': {'coeffs': [[-1, 0], [0, 0], [1, 0]]}},        # con APPV 3.0 è una 2.x qualunque: nessuna nota
     'file-2.3': {'version': '2.3', 'f': {'coeffs': [[-1, 0], [0, 0], [1, 0]]}, 'view': {'graphics': {'superSaiyan': True}, 'R': 3}},
     'radici-incoerenti': {'version': '2.9', 'f': {**Z2M1, 'ap': [2, 0]}},
     'funzione-nulla': {'version': '2.9', 'f': {'coeffs': [[0, 0]]}},
     'versione-3.0': {'version': '3.0', 'f': {'coeffs': [[1, 0]]}},
+    'versione-3.1': {'version': '3.1', 'f': {'coeffs': [[1, 0]]}},
+    'versione-4.0': {'version': '4.0', 'f': {'coeffs': [[1, 0]]}},
     'app-errata': {'app': 'altro', 'f': {'coeffs': [[1, 0]]}},
     'senza-sezioni': {'version': '2.9'},
     'ord-newton-R-piano': {'app': 'polinomi-fz', 'version': '2.9', 'f': {'coeffs': [[-1, 0], [0, 0], [0, 0], [1, 0]]},
@@ -46,6 +49,26 @@ CASES = {
     'json-rotto': '{"f":',
     'base64-rotto': None,
 }
+
+# Casi la cui versione dipende da APPV: per la baseline 2.9 si usa un file equivalente (stesso esito atteso dall'app 3.0).
+BASE_VERSION = {'versione-2.99': '2.9', 'versione-3.0': '2.9', 'versione-3.1': '2.99', 'versione-4.0': '3.0'}
+
+def nv(s):
+    """Neutralizza il numero di versione (e la versione massima) nei testi che lo contengono."""
+    if not isinstance(s, str): return s
+    s = re.sub(r'("version"\s*:\s*")[0-9.]+(")', r'\1<V>\2', s)
+    s = re.sub(r'(?i)(versione )[0-9.]+', r'\1<V>', s)
+    return re.sub(r'massima \d+\.x', 'massima N.x', s)
+
+def tok_text(tok):
+    try: return base64.urlsafe_b64decode(tok + '=' * (-len(tok) % 4)).decode('utf-8')
+    except Exception: return tok
+
+def norm(o):
+    o = dict(o)
+    if o['load_msg']: o['load_msg'] = [nv(o['load_msg'][0]), o['load_msg'][1]]
+    o['share_msg'] = nv(o['share_msg']); o['export_clip'] = nv(o['export_clip']); o['share_tok'] = nv(tok_text(o['share_tok']))
+    return o
 
 def serve():
     class H(http.server.SimpleHTTPRequestHandler):
@@ -83,7 +106,8 @@ def main():
         for name, cfg in CASES.items():
             tok = '@@@non-base64@@@' if cfg is None else b64u(cfg)
             h = '#v=' + tok
-            a = snap(ctx, base + BASE + h, 'base'); b = snap(ctx, base + APP + h, 'app')
+            hb = '#v=' + b64u(dict(cfg, version=BASE_VERSION[name])) if name in BASE_VERSION else h
+            a = norm(snap(ctx, base + BASE + hb, 'base')); b = norm(snap(ctx, base + APP + h, 'app'))
             diffs = [k for k in a if a[k] != b[k]]
             if a['errors'] or b['errors']: diffs.append('pageerror')
             if not any(a[k] for k in ('share_tok', 'export_clip')) : diffs.append('baseline-senza-clipboard')

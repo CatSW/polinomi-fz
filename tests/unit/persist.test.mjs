@@ -15,7 +15,7 @@ const CUR = {camera: {yaw: -.7, pitch: .85, zoom: 1}, newton: {on: false, iterat
 const env = {cur: () => CUR, optOK};
 const z2m1 = {coeffs: [[-1, 0], [0, 0], [1, 0]], roots: [{a: [1, 0], m: 1}, {a: [-1, 0], m: 1}], ap: [1, 0]};
 
-test('APPV resta 2.9', () => assert.equal(APPV, '2.9'));
+test('APPV è 3.0 (formato JSON invariato: i file 2.x si caricano)', () => assert.equal(APPV, '3.0'));
 
 test('b64u / unb64u: round-trip con Unicode e alfabeto URL-safe', () => {
   const t = JSON.stringify({s: 'z⁴ − 1 ≥ π', k: '???>>>~~~'});
@@ -75,13 +75,15 @@ test('parseCfg: errori e note di versione', () => {
   perr('{', /JSON non valido/);
   perr('[]', /atteso un oggetto/);
   perr('{"app":"altro","f":{}}', /"app"/);
-  perr('{"app":"polinomi-fz","version":"3.0","f":{"coeffs":[[1,0]]}}', /non supportata \(massima 2\.x\)/);
+  perr('{"app":"polinomi-fz","version":"4.0","f":{"coeffs":[[1,0]]}}', /non supportata \(massima 3\.x\)/);
   perr('{"version":"2.9"}', /mancano le sezioni/);
   perr('{"f":{"coeffs":[]}}', /da 1 a 9 coppie/);
   perr('{"f":{"coeffs":[[1,0,0]]}}', /da 1 a 9 coppie/);
   perr('{"f":{}}', /"coeffs" o "formula"/);
   assert.match(parseCfg('{"f":{"coeffs":[[1,0]]}}', env).note, /versione assente/);
-  assert.match(parseCfg('{"version":"2.99","f":{"coeffs":[[1,0]]}}', env).note, /più recente: campi sconosciuti ignorati/);
+  assert.match(parseCfg('{"version":"3.99","f":{"coeffs":[[1,0]]}}', env).note, /più recente: campi sconosciuti ignorati/);
+  assert.equal(parseCfg('{"version":"2.99","f":{"coeffs":[[1,0]]}}', env).note, '');   // una 2.x, anche «futura», con APPV 3.0 non è più recente
+  assert.equal(parseCfg('{"version":"3.0","f":{"coeffs":[[1,0]]}}', env).note, '');
   assert.equal(parseCfg('{"version":"2.3","f":{"coeffs":[[1,0]]}}', env).note, '');
 });
 
@@ -141,7 +143,7 @@ test('exportConfig: ordine app, version, f, view; servizio persist registrato', 
   const {PS} = setup();
   const o = JSON.parse(PS.exportConfig());
   assert.deepEqual(Object.keys(o), ['app', 'version', 'f', 'view']);
-  assert.equal(o.app, 'polinomi-fz'); assert.equal(o.version, '2.9');
+  assert.equal(o.app, 'polinomi-fz'); assert.equal(o.version, '3.0');
   assert.deepEqual(Object.keys(o.view), VIEW_KEYS); assert.equal(o.view.R, 1.8); assert.equal(o.view.level, 2);
   assert.equal(typeof use('persist').exportConfig, 'function');
   assert.equal(PS.exportConfig(), use('persist').exportConfig());

@@ -6,7 +6,7 @@
  * @emits: nessuno (patch emette view:changed)  @listens: nessuno (DOM e tastiera)
  * @provides: editor {isOpen, stageRoot, reopen}  @uses: nessuno
  * Persistenza (T4.5): registra la fetta «f» (get: {formula, coeffs, ap?, roots?}; set({K,KJ}) = setPoly + syncHf + riga f(z) + analisi + reset della sezione).
- * Import: ../core/kernel.js ($, provide), ../core/state.js (state, setPoly, getAnalysis, patch), ../core/poly-math.js, ../text/poly-text.js
+ * Import: ../core/kernel.js ($, provide), ../core/state.js (state, setPoly, getAnalysis, patch), ../core/poly-math.js, ../text/poly-text.js, ../data/presets.js (PRE, TIP)
  * Id DOM posseduti: coeffs-body, ed-*, fz, fz-undo, fz-redo, toggle-coeffs, close-coeffs (pannello e pulsanti: markup dell'entry)
  * Export: initEditor(host) -> ponte transitorio per il legacy {draft, begin, addAt, touch, degR, zeroA, isZeroF, leadOf, edRender, edStatus, applyDraft, draftCfg, fzText, histUI, snapState, histPush}
  * host (dal legacy): cP, fmt, viewState, normView, applyView, parseCfg (questi quattro: use('persist')), autoView, applyHold, buildHeld, holdY, syncHf, analyze, sbReset,
@@ -17,6 +17,7 @@ import {$, provide, registerPersist} from '../core/kernel.js';
 import {state, setPoly, getAnalysis, patch} from '../core/state.js';
 import {effDeg, coList, rtsC, groupRoots, expandPages, scalarMult, flatten} from '../core/poly-math.js';
 import {ParseErr, parsePoly, polyText, normHTML as normHTMLk, factStr} from '../text/poly-text.js';
+import {PRE, TIP} from '../data/presets.js';
 
 let H = null, DR = null, closeArm = 0, FZF = false;
 let ec, er, et, eg, cR, cI, aR, aI, rR, rI;
@@ -31,8 +32,6 @@ function fzText(){if(FZF)H.analyze();const fz=FZF&&getAnalysis().groups&&getAnal
 const toggleFZF=()=>{FZF=!FZF;fzText()};
 /* ---- Editor: bozza DR = {mode, K,KJ (coefficienti), pages, truth: rappresentazione sorgente, cOK/rOK: coerenza di ciascuna con la sorgente, solved: radici del solver per i coefficienti della bozza} ---- */
 const SUPD='⁰¹²³⁴⁵⁶⁷⁸',SUBD='₀₁₂₃₄₅₆₇₈',tl=k=>`c${SUBD[k]} · ${k===0?'1':k===1?'z':'z'+SUPD[k]}`,nzc=(r,i)=>Math.hypot(r,i)>=1e-12;
-const TIP=['Quattro radici simmetriche: ±1 e ±i','Tre radici reali: −1, 0 e 1','Quattro radici reali: ±1 e ±2','Radice doppia in 1 e semplice in −1: la fase gira due volte attorno a 1, Newton converge lentamente'];
-const PRE=[['z⁴ − 1',[1,0,0,0,-1],0,1.4,[[[1,0],1],[[-1,0],1],[[0,1],1],[[0,-1],1]]],['z³ − z',[0,1,0,-1,0],0,.6,[[[0,0],1],[[1,0],1],[[-1,0],1]]],['z⁴ − 5z² + 4',[1,0,-5,0,4],0,7,[[[1,0],1],[[-1,0],1],[[2,0],1],[[-2,0],1]]],['(z−1)²(z+1)',[0,1,-1,-1,1],2,1.85,[[[1,0],2],[[-1,0],1]]]];
 const degR=D=>D.pages.reduce((x,q)=>x+q.m,0),zeroA=A=>!A[0]&&!A[1];
 const isZeroF=(Kr,Ki)=>effDeg(Kr,Ki)<1&&!nzc(Kr[0],Ki[0]);
 const issue=()=>{const D=DR;if(D.mode==='text'&&D.txtEdit)return'';if(D.truth==='coef'&&isZeroF(D.K,D.KJ))return'La funzione non può essere nulla (modulo 0 ovunque, fase indefinita): imposta almeno un coefficiente diverso da zero.';if(D.truth==='root'&&zeroA(D.A))return'Il coefficiente K deve essere diverso da zero.';return''};
