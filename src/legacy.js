@@ -1,10 +1,11 @@
 import {initEditor} from './editor/editor.js';
 import {initRootTools} from './tools/root-tools.js';
 import {F as evalF} from './core/poly-math.js';
-import {ticks,tf,cP,curItems,curHTML,fmt} from './text/readout.js';
-import {newtonStep,modF,nearestRoot} from './text/newton.js';
-import {ok,hsl,PH,MK,OI} from './shared/palette.js';
+import {cP,curItems,curHTML,fmt} from './text/readout.js';
+import {PH} from './shared/palette.js';
+import {PALTIP,bcols as bcolsOf,colorAt as colorAtOf} from './shared/basin-color.js';
 import {legacyBridge as S3} from './views/surface3d/surface3d.js';
+import {initOverlay2d} from './views/surface3d/overlay2d.js';
 import {initPanel} from './views/surface3d/panel.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
 import {use,mountView,provide,bus} from './core/kernel.js';
@@ -14,8 +15,8 @@ import {legacyBridge as SB} from './views/section/section.js';
 import {legacyBridge as PB} from './views/plane/plane.js';
 /* T2.3: stato → state.*; poly scritto solo da setPoly; analisi da getAnalysis(). T3.1: la sezione (stato, disegno, asse reale) vive in views/section; qui SB = ponte transitorio. T3.2: base del piano (GL, griglia, etichette, radici) in views/plane; qui PB = ponte transitorio, gli strumenti si agganciano con addOverlay. */
 
-var DQ={on:false,scale:.5,iter:10,ms:0,ema:0,n:0};function ITeff(){return DQ.on?Math.min(state.pl.IT,DQ.iter):state.pl.IT}function itLabel(){return DQ.on?`anteprima ${Math.round(DQ.scale*100)}% · ${ITeff()} iter · ${DQ.ms.toFixed(0)} ms/frame`:`${state.pl.IT} iterazioni`}
-const $=id=>document.getElementById(id),TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c',ZM=1.26;
+/* T5.1d: DQ (qualità dinamica dell'anteprima di «Sposta radice») è di tools/root-tools.js; qui RT.dqOn(), RT.itEff() e RT.itLabel(). */
+const $=id=>document.getElementById(id),TAU=Math.PI*2,RED='#ff1a1a',CGRN='#2ca02c',ZM=1.26;
 const LS0=81;/* 2.6: posizione iniziale (0–100) degli slider di intensità: corrisponde all'intensità fissa della 2.5 */
 let AV=-1,HOLDV=false,AHOLD=false;
 setPoly({K:[-1,0,0,1,0,0,0,0,0],KJ:[0,0,0,0,0,0,0,0,0]},{history:false,source:'legacy:init'});
@@ -23,78 +24,32 @@ Object.assign(state.s3,{R:1.8,hs:1,cont:true,lg:true,auto:false,anim:false,upm:'
 Object.assign(state.s3.gfx,{SMO:false,LU:false,LD:false,SXU:false,SXD:false,IU:LS0,ID:LS0,IBU:LS0,IBD:LS0,LMK:false,MAT:0});
 Object.assign(state.pl,{START:[.55,.85],mode:'dom',IT:20,pbs:'att'});
 const CLIM=1e6;
-let dpr=1,PN=null,FB=null,fbP=null;
+let dpr=1,PN=null;
 Object.assign(state.s3,{yaw:-.7,pitch:.85,zoom:1,cx3:0,cy3:0,yoff:0});
 Object.assign(state.pl,{probe:[.55,.85],vcx:0,vcy:0,vs:1.8});
-const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sf=sc.getContext('2d'),sb=$('surfBG'),bg=sb.getContext('2d'),sgl=$('surfGL'),rg=rl.getContext('2d');let sg=sf;
-mountView('plane',$('wp'),{state,host:{build:()=>build(),full:()=>full(),rebuild:()=>rebuild(),css:v=>css(v),itEff:()=>ITeff(),bcols:()=>bcols(),pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u),drawSurf:()=>drawSurf(),renderPlan:()=>renderPlan(),syncPl:()=>syncPl(),vistaIntera:()=>vistaIntera(),chip:()=>chip(),markTouch:()=>{lastTouch=Date.now()}}});
-mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>use('panel3d').setLevel(v),size:()=>size(),setGL3:(on,why)=>setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>DQ.on,holdv:()=>HOLDV}});
-/* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). Restano nel legacy drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D) e refCirc. */
-const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m);
+const pc=$('plan'),glc=$('planGL'),sc=$('surf'),rl=$('rl'),pg=pc.getContext('2d'),sb=$('surfBG'),sgl=$('surfGL'),rg=rl.getContext('2d');
+mountView('plane',$('wp'),{state,host:{build:()=>build(),full:()=>full(),rebuild:()=>rebuild(),css:v=>css(v),itEff:()=>RT.itEff(),pre:()=>SB.pre(),section:(c,p,X,Y,u)=>SB.drawPlan(c,p,X,Y,u),drawSurf:()=>drawSurf(),renderPlan:()=>renderPlan(),syncPl:()=>syncPl(),vistaIntera:()=>vistaIntera(),chip:()=>chip(),markTouch:()=>{lastTouch=Date.now()}}});
+mountView('surface3d',$('w3'),{state,host:{drawSurf2D:ph=>OV.drawSurf2D(ph),colorAt:(x,y)=>colorAt(x,y),setLv:v=>use('panel3d').setLevel(v),size:()=>size(),setGL3:(on,why)=>OV.setGL3(on,why),probeUpdate:()=>probeUpdate(),dqOn:()=>RT.dqOn(),holdv:()=>HOLDV}});
+/* T5.1d: drawSurf2D (fasi bg/fg), refCirc, setGL3 e il caricamento del ripiego Canvas 2D sono in views/surface3d/overlay2d.js; il legacy gli passa le parti di altre viste. */
+const OV=initOverlay2d({pre:()=>SB.pre(),draw3:(...a)=>SB.draw3(...a),getPath:()=>PB.getPath(),isDot:()=>PB.isDot(),css:v=>css(v),dpr:()=>dpr,syncWire:()=>{if(PN)PN.syncWire()}});
+/* T3.3: mesh, camera, WebGL2, luci, pick e offset in views/surface3d; qui S3 = ponte transitorio. T3.4: il riempimento Canvas 2D è in views/surface3d/fallback2d.js (import() solo senza WebGL2); pannello e gesti 3D in views/surface3d/panel.js (qui PN). T5.1d: drawSurf2D (fasi bg/fg, comuni a WebGL2 e Canvas 2D), refCirc e setGL3 sono in views/surface3d/overlay2d.js (qui OV). */
 function build(){S3.build()}function drawSurf(){S3.drawSurf()}function setOff(v){S3.setOff(v)}function calibOff(){return S3.calibOff()}
 const CC={},css=v=>CC[v]||(CC[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#777');
 const tr=a=>{a=a.slice();while(a.length>1&&Math.abs(a[0])<1e-12)a.shift();return a};
 const F=(x,y)=>{const p=state.poly;return evalF(p.K,p.KJ,x,y)};
-const mod=(x,y)=>modF(state.poly.K,state.poly.KJ,x,y);
-function newton(x,y){return newtonStep(state.poly.K,state.poly.KJ,x,y)}
-const mxA=(a,m=1e-9)=>{for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m};
 
-const PALTIP='Angolo → colore (arg f). Attuale: giallo 0°, verde +90°, blu 180°, viola −90°. Rosso/blu: rosso arg>0, blu arg<0; bianco a 0°, viola-magenta a ±180°. Grigi: bianco 0°, grigio ±90°, nero ±180°; marcatori gialli ogni 30° o arancioni ogni 45° (solo con WebGL2).';
 for(const id of['pp','p-pp','pl-pp'])$(id).title=PALTIP;
 /* continuità 0°/360° e assenza di salti nelle tre nuove palette (diagnostica in console, nessun effetto sui calcoli) */
 for(const k of['rb','gy']){const P=PH[k];let j=0;for(let i=0;i<32;i++)j=Math.max(j,Math.hypot(...P[i+1].map((v,c)=>v-P[i][c])));if(Math.hypot(...P[32].map((v,c)=>v-P[0][c]))>1e-9||j>.3)console.warn('Palette '+k+': salto di colore',j)}
-const bcols=()=>{const n=Math.max(getAnalysis().roots.length,1);return Array.from({length:8},(_,k)=>state.pl.pbs==='oi'?OI[k%8]:state.pl.pbs==='iso'?ok(.72,.14,TAU*k/n+.5):hsl((k/n+.3)%1,.72,.55))};
-function pcol(t){const x=(t-Math.floor(t))*32,i=Math.floor(x),u=x-i,a=PH[state.s3.pph][i],b=PH[state.s3.pph][Math.min(i+1,32)];return a.map((v,k)=>v+(b[k]-v)*u)}
-const nearest=(x,y)=>nearestRoot(getAnalysis().roots,x,y);
-function colorAt(x,y){if(state.pl.mode==='dom'){const f=F(x,y);return pcol(Math.atan2(f[1],f[0])/TAU)}
- let px=x,py=y;for(let i=0;i<30;i++){const p=newton(px,py);if(!p)break;px=p[0];py=p[1];if(mod(px,py)<1e-7)break}
- return getAnalysis().roots.length?bcols()[nearest(px,py)]:[.2,.2,.25]}
+const bcols=()=>bcolsOf(state.pl.pbs,getAnalysis().roots.length);
+/* T5.1d: pcol, bcols (calcolo), colorAt e PALTIP sono in shared/basin-color.js (L0, dati come argomenti); qui solo il passaggio dello stato. */
+const colorAt=(x,y)=>colorAtOf({K:state.poly.K,KJ:state.poly.KJ,roots:getAnalysis().roots,mode:state.pl.mode,pph:state.s3.pph,pbs:state.pl.pbs},x,y);
 function renderPlan(){PB.glDraw();drawPlan();chip()}
 /* 1.9: il piano non è più necessariamente quadrato (schermo intero): vs = semi-estensione del lato corto; px per unità = lato corto/(2·vs) */
 const hasMouse=()=>!!(window.matchMedia&&matchMedia('(any-hover:hover)').matches);
-function chip(){const z=state.s3.R/state.pl.vs;$('gpuv').textContent=(PB.hasGL()?'GPU WebGL2':PB.glErr())+` · zoom ×${z.toFixed(z<100?1:0)} · ${itLabel()}`;
+function chip(){const z=state.s3.R/state.pl.vs;$('gpuv').textContent=(PB.hasGL()?'GPU WebGL2':PB.glErr())+` · zoom ×${z.toFixed(z<100?1:0)} · ${RT.itLabel()}`;
  let s='Cursore: ?';const hv=PB.hover(),q=hv||(PB.isDot()&&!hasMouse()?state.pl.probe:null);$('curp').classList.toggle('on',!!q&&!hv);if(q){const a=curItems(q[0],q[1],F(q[0],q[1]),0);if(a)s=curHTML(a)}$('chipv').innerHTML=s;eolFix($('chipv'))}
-function drawSurf2D(ph){SB.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH}=S3.cam(),{HT,BD,mmax}=S3.geo();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=dpr,zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
- const ln=(P,Q,col,w,dash)=>{const a=proj(...P,xOff),b=proj(...Q,xOff);sg.beginPath();sg.setLineDash(dash||[]);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1]);sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
- const tx=(P,s,col,al)=>{const a=proj(...P,xOff);sg.fillStyle=col;sg.textAlign=al||'center';sg.fillText(s,a[0],a[1])};
- if(ph!=='fg'){sg.beginPath();BD.forEach((p,k)=>{const s=proj(p[0],p[1],0,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.closePath();sg.strokeStyle=mut;sg.lineWidth=u;sg.stroke();
- {const Ya=-state.s3.cy3/state.s3.R,Xa=-state.s3.cx3/state.s3.R;if(Math.abs(Ya)<=1){ln([-1,Ya,0],[1,Ya,0],mut,1,[4*u,4*u]);tx([1.14,Ya,0],'Re(z)',ink)}if(Math.abs(Xa)<=1){ln([Xa,state.s3.half?0:-1,0],[Xa,1,0],mut,1,[4*u,4*u]);tx([Xa,1.12,0],'Im(z)',ink)}}
- if(state.s3.cx3||state.s3.cy3){sg.save();sg.font=`${12*u}px system-ui`;sg.textAlign='right';sg.textBaseline='bottom';sg.fillStyle=mut;sg.fillText('Centro '+tfc(state.s3.cx3,state.s3.cy3),CW-10*u,CH-8*u);sg.restore()}
- {const XA=-1.18,top=mxA(HT,-Infinity),hl=(P,s,col,al)=>{const a=proj(...P,xOff);sg.lineWidth=3.5*u;sg.strokeStyle=css('--card');sg.textAlign=al;sg.strokeText(s,a[0],a[1]);sg.fillStyle=col;sg.fillText(s,a[0],a[1])};let fmn=0;if(state.s3.showR)for(const q of cv.pts)if(q.k>=0&&q.k%2===0)fmn=Math.min(fmn,q.re);
-  const cand=state.s3.lg?Array.from({length:30},(_,k)=>[1,2,5][k%3]*10**(Math.floor(k/3)-1)).filter(v=>hm(v)<=top):ticks(0,mmax).filter(v=>v>0&&hm(v)<=top+1e-9),tk=[[0,0]],ng=[];let last=0;
-  for(const v of cand){const h=hm(v);if(h-last>.07){tk.push([v,h]);last=h}}last=0;if(fmn<0)for(const v of cand){const h=hm(v);if(v<=-fmn&&h-last>.07){ng.push([-v,-h]);last=h}}
-  const lo=ng.length?ng[ng.length-1][1]:0;ln([XA,0,lo],[XA,0,top],mut,1);for(const[v,h]of[...ng,...tk]){ln([XA,0,h],[XA-.04,0,h],mut,1);hl([XA-.07,0,h],tf(v),v===0?ink:mut,'right')}hl([XA,0,top+.09],'|f(z)|',ink,'center')}
- }
- if(ph==='bg'){sg=sf;return}
- if(!ph&&FB)FB.fillMesh(sg,u,xOff,S3);
- if(state.s3.showR&&tm>0)for(let[sgn,col,dash,wd]of[[0,CBLUE,[],2.6],[1,CRED,[6*u,5*u],2.4]]){sg.beginPath();sg.setLineDash(dash);for(let k=0;k<XS.length;k++){const x=XS[k],f=[x.re,x.im],pp=[x.x,x.y],v=f[0],h=sgn?(v<0?-1:1)*hm(Math.abs(v)):hm(Math.hypot(f[0],f[1])),s=proj((pp[0]-state.s3.cx3)/state.s3.R,(pp[1]-state.s3.cy3)/state.s3.R,h,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])}sg.strokeStyle=col;sg.lineWidth=wd*u;sg.stroke();sg.setLineDash([])}
- {const XA=-1.18,a=proj(XA+.015,0,zc,xOff),t=proj(XA+.10,0,zc,xOff),sd=t[0]>=a[0]?1:-1,lb=state.s3.lv.toFixed(2),dx=a[0]-t[0],dy=a[1]-t[1],Ln=Math.hypot(dx,dy)||1,ux=dx/Ln,uy=dy/Ln,hd=6*u;
-  sg.beginPath();sg.moveTo(t[0],t[1]);sg.lineTo(a[0],a[1]);sg.strokeStyle=ink;sg.lineWidth=1.5*u;sg.stroke();
-  sg.beginPath();sg.moveTo(a[0],a[1]);sg.lineTo(a[0]-ux*hd-uy*hd*.5,a[1]-uy*hd+ux*hd*.5);sg.lineTo(a[0]-ux*hd+uy*hd*.5,a[1]-uy*hd-ux*hd*.5);sg.closePath();sg.fillStyle=ink;sg.fill();
-  sg.textAlign='center';const mx=(a[0]+2*t[0])/3,my=(a[1]+t[1])/2-9*u;sg.fillStyle=ink;sg.fillText(lb,mx,my)}
- 
- if(state.pl.mode==='new'||PB.isDot()){
-  if(state.pl.mode==='new'){sg.strokeStyle='#fff';sg.lineWidth=2*u;sg.beginPath();PB.getPath().forEach((p,i)=>{const s=proj((p[0]-state.s3.cx3)/state.s3.R,(p[1]-state.s3.cy3)/state.s3.R,hm(mod(p[0],p[1])),xOff);i?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.stroke()}
-  const pn=[(state.pl.probe[0]-state.s3.cx3)/state.s3.R,(state.pl.probe[1]-state.s3.cy3)/state.s3.R],b=proj(pn[0],pn[1],0,xOff),t=proj(pn[0],pn[1],hm(mod(state.pl.probe[0],state.pl.probe[1])),xOff);sg.strokeStyle='#ffd400';sg.lineWidth=1.5*u;sg.beginPath();sg.moveTo(b[0],b[1]);sg.lineTo(t[0],t[1]);sg.stroke();
-  sg.fillStyle='#ffd400';sg.strokeStyle='#111';sg.beginPath();sg.arc(t[0],t[1],6*u,0,TAU);sg.fill();sg.stroke();
- }
-
- SB.draw3(sg,ln,tx,zc,u);refCirc(u,ink,xOff);
- for(const r of getAnalysis().roots){if(Math.hypot(r[0]-state.s3.cx3,r[1]-state.s3.cy3)>state.s3.R||(state.s3.half&&r[1]<-1e-9))continue;const s=proj((r[0]-state.s3.cx3)/state.s3.R,(r[1]-state.s3.cy3)/state.s3.R,0,xOff);sg.fillStyle=RED;sg.strokeStyle='#fff';sg.lineWidth=2*u;sg.beginPath();sg.arc(s[0],s[1],5.5*u,0,TAU);sg.fill();sg.stroke();sg.strokeStyle='#000';sg.lineWidth=u;sg.beginPath();sg.arc(s[0],s[1],6.8*u,0,TAU);sg.stroke()}
-sg=sf}
-function refCirc(u,ink,xOff=0){const s=[1,2,5].flatMap(c=>[-2,-1,0,1].map(e=>c*10**e)).filter(v=>v<=state.s3.R/1.65).reduce((a,b)=>Math.max(a,b),.1),t1=state.s3.half?Math.PI:TAU,ox=-state.s3.cx3/state.s3.R,oy=-state.s3.cy3/state.s3.R,inW=(X,Y)=>state.s3.polar?X*X+Y*Y<=1.0001:(Math.abs(X)<=1.0001&&Y<=1.0001&&Y>=(state.s3.half?-1e-9:-1.0001));
- /* centro in origine: s e 2s come prima. Centro spostato (2.0): multipli del passo s i cui cerchi (centrati sull'origine) attraversano la finestra, al massimo 6 (altrimenti il passo cresce nella serie 1-2-5) */
- let V;const cm=Math.hypot(state.s3.cx3,state.s3.cy3),lf=v=>String(+v.toPrecision(6));
- if(!cm)V=2*s<=.9*state.s3.R?[s,2*s]:[s];
- else{const NS=[1,2,5].flatMap(c=>Array.from({length:10},(_,i)=>c*10**(i-2))).sort((a,b)=>a-b),lo=Math.max(0,cm-state.s3.R),hi=cm+state.s3.R;let st=s;
-  for(let g=0;g<40;g++){V=[];for(let k=Math.max(1,Math.ceil(lo/st-1e-9));k*st<=hi&&V.length<=6;k++)V.push(k*st);if(V.length<=6)break;st=NS.find(v=>v>st*1.0001)||st*2}}
- for(const v of V){const r=v/state.s3.R;sg.beginPath();let pen=false,bk=-1,bd=1e9;for(let k=0;k<=96;k++){const t=t1*k/96,X=ox+r*Math.cos(t),Y=oy+r*Math.sin(t);if(!inW(X,Y)){pen=false;continue}const p=proj(X,Y,0,xOff);pen?sg.lineTo(p[0],p[1]):sg.moveTo(p[0],p[1]);pen=true;const d=state.s3.half?t:Math.min(t,TAU-t);if(d<bd){bd=d;bk=k}}
-  for(const[w,c,d]of[[3.2,'rgba(255,255,255,.5)',[]],[1.3,'rgba(15,15,15,.8)',[5*u,4*u]]]){sg.setLineDash(d);sg.lineWidth=w*u;sg.strokeStyle=c;sg.stroke()}sg.setLineDash([]);
-  if(bk<0)continue;const tb=t1*bk/96,a=proj(ox+r*Math.cos(tb),oy+r*Math.sin(tb),0,xOff);sg.fillStyle=ink;sg.beginPath();sg.arc(a[0],a[1],2.5*u,0,TAU);sg.fill();sg.textAlign='left';sg.lineWidth=3.5*u;sg.strokeStyle=css('--card');sg.strokeText(lf(v),a[0]+6*u,a[1]-8*u);sg.fillText(lf(v),a[0]+6*u,a[1]-8*u)}}
 /* Vista 3D accelerata (WebGL2): vedi views/surface3d/surface3d.js. */
-const setGL3=(on,why)=>{$('w3').classList.toggle('nogl3d',!on);$('cap3g').textContent=on?'':` Vista 3D su Canvas 2D (${why}): funziona, ma è più lenta; superficie liscia, luci, materiale lucido e marcatori di fase non sono disponibili.`;for(const id of['p-sm','p-mt','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'])$(id).disabled=!on;if(on&&PN)PN.syncWire();if(!on)loadFB()};
-/* import() del ripiego Canvas 2D solo se manca WebGL2 (o il contesto è perso); a caricamento finito ridisegna */
-function loadFB(){if(FB||fbP)return;fbP=import('./views/surface3d/fallback2d.js').then(m=>{FB=m;fbP=null;drawSurf()}).catch(e=>{fbP=null;console.error('fallback 2D non caricato',e)})}
 
 /* 1.8: il «·» finale di una riga che va a capo viene nascosto (visibility: la larghezza resta, quindi l'a capo non cambia); vale per tutte le presentazioni del readout */
 function eolFix(el){if(!el||el.offsetParent===null)return;const it=el.querySelectorAll('.it');for(let i=0;i<it.length-1;i++){const sp=it[i].querySelector('.sp');if(sp)sp.style.visibility=it[i+1].offsetTop>it[i].offsetTop+2?'hidden':''}}
@@ -148,7 +103,7 @@ const toggleFS=el=>LY.toggleFS(el);
 $('ed-exp').onclick=()=>use('persist').exportCfg();$('shr').onclick=()=>use('persist').share();
 /* 2.5: ricostruisce mesh e grafici con la nuova f(z) senza toccare finestra, centro, zoom, quota, offset; la scala verticale (mmax) e quella del grafico di sezione restano quelle di prima, così la variazione di pendenza è visibile. Alla prossima ricostruzione per altri motivi (R, dominio, centro…) la scala torna a seguire i dati. */
 function applyHold(){try{HOLDV=true;try{build()}finally{HOLDV=false}full()}finally{AHOLD=false}}
-const RT=initRootTools({pc,glc,ed:ED,dpr:()=>dpr,DQ,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
+const RT=initRootTools({pc,glc,ed:ED,dpr:()=>dpr,glDraw:()=>PB.glDraw(),sbDraw:()=>SB.draw(),
  drawPlan:()=>drawPlan(),renderPlan:()=>renderPlan(),calc:()=>PB.calc(),texts:()=>texts(),build:()=>build(),drawSurf:()=>drawSurf(),rebuild:()=>rebuild(),full:()=>full(),
  setLv:v=>use('panel3d').setLevel(v),size:()=>size(),syncPl:()=>syncPl(),syncHf:()=>syncHf(),analyze:()=>analyze(),autoView:()=>autoView(),cplx:(a,b)=>cplx(a,b),toggleFS:w=>toggleFS(w),split:()=>LY.isSplit()});
 
@@ -191,12 +146,11 @@ function capt(){const n=state.pl.mode==='new';
  $('capPi').innerHTML=n?'Rotella o pizzico: zoom verso il cursore. Tasto destro e trascina, o Maiusc + trascina (cellulare: un dito): sposta. Click sinistro (cellulare: pressione lunga): punto giallo con percorso di Newton.':'Rotella o pizzico: zoom verso il cursore. Tasto destro e trascina, o Maiusc + trascina (cellulare: un dito): sposta. Click sinistro (cellulare: pressione lunga): punto giallo, stima iniziale di Newton; il percorso si attiva con «Bacini di Newton».'}
 $('bn').addEventListener('change',capt);
 /* ---- Centro della vista 3D (2.0): finestra |z − c| ≤ R (o quadrato), c = cx3 + i·cy3. Con «Metà Im z ≥ 0» il centro resta sull'asse reale. ---- */
-function tfc(x,y){const f=v=>String(+v.toFixed(3)).replace('-','−');return f(x)+' '+(y<0?'−':'+')+' '+f(Math.abs(y))+'i'}
 function cenSync(){if(PN)PN.cenSync()}
 (function loop(ts){PB.tweenStep(ts);
  if(PN.takePanDirty()){build();S3.markDirty()}
  const spin=state.s3.auto&&!PN.dragging();if(spin)state.s3.yaw+=.008;if(state.s3.anim){use('panel3d').setLevel(.1+(Math.max(.2,state.s3.lg?Math.expm1(.6*Math.log1p(S3.mmax())):.6*S3.mmax())-.1)*(.5+.5*Math.cos(ts/1300)));fullLv()}else if(spin||S3.isDirty())drawSurf();if(plp.classList.contains('open'))syncPl();requestAnimationFrame(loop)})(0);
-new ResizeObserver(()=>{if(DQ.on)return;size()}).observe($('mn'));
+new ResizeObserver(()=>{if(RT.dqOn())return;size()}).observe($('mn'));
 const themeRefresh=()=>{for(const k in CC)delete CC[k];drawSurf();SB.draw()};new MutationObserver(themeRefresh).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeRefresh);
 $('curpg').innerHTML=CUR_GH;$('rcg').innerHTML=CUR_GH;$('rcg2').innerHTML=CUR_GH;
@@ -205,7 +159,7 @@ function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il
 $('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
 {const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){PB.clearHover();SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
-PB.initGL();S3.initSG();if(!S3.hasGL())setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());use('panel3d').rSync();use('persist').loadHash();
+PB.initGL();S3.initSG();if(!S3.hasGL())OV.setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());use('panel3d').rSync();use('persist').loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
 /* 2.5: etichetta f(z) = apre/chiude il pannello; formula = alterna forma normale e fattorizzata (anche a pannello chiuso) */

@@ -39,7 +39,7 @@ const {legacyBridge} = await import('../../src/views/plane/plane.js');
 
 const order = [], seen = {surf: 0, render: 0, sync: 0, chip: 0, touch: 0, vi: 0};
 const host = {
-  css: v => '#123456', itEff: () => 10, bcols: () => [[1, 0, 0]],
+  css: v => '#123456', itEff: () => 10,
   drawSurf: () => { seen.surf++ }, renderPlan: () => { seen.render++ }, syncPl: () => { seen.sync++ }, vistaIntera: () => { seen.vi++ }, chip: () => { seen.chip++ }, markTouch: () => { seen.touch++ },
   pre: () => order.push('pre'), section: (c, p, X, Y, u) => order.push(['section', c === ctx2d, p === els.plan, typeof X, u])
 };

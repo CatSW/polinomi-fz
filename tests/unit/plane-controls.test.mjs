@@ -19,7 +19,7 @@ const {mountView} = await import('../../src/core/kernel.js');
 const {state} = await import('../../src/core/state.js');
 await import('../../src/views/plane/plane.js');
 const log = [];
-const host = {css: () => '#777', itEff: () => 10, bcols: () => [], pre() {}, section() {}, vistaIntera() {}, chip() {}, markTouch() {},
+const host = {css: () => '#777', itEff: () => 10, pre() {}, section() {}, vistaIntera() {}, chip() {}, markTouch() {},
   drawSurf: () => log.push('drawSurf'), renderPlan: () => log.push('renderPlan'), syncPl: () => log.push('syncPl'),
   build: () => log.push('build'), full: () => log.push('full'), rebuild: () => log.push('rebuild')};
 mountView('plane', els.wp, {state, host});

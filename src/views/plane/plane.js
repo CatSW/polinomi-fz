@@ -2,13 +2,13 @@
  * views/plane/plane.js — vista «plane»: piano di Gauss (bacini/colori di fase in WebGL2, griglia, etichette, radici) e servizio di conversione/overlay.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: disegna la base del piano (GL + canvas 2D) e, dopo di essa nello stesso frame, gli overlay registrati con addOverlay(); sostituisce il monkey-patch di drawPlan.
- *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, bcols, pre, section, drawSurf, renderPlan, syncPl, vistaIntera, chip, markTouch, più build, full, rebuild per i controlli, T5.1c3; spariscono in T5.1e);
+ *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, pre, section, drawSurf, renderPlan, syncPl, vistaIntera, chip, markTouch, più build, full, rebuild per i controlli, T5.1c3; spariscono in T5.1e);
  *   il pannello Radici e l'orchestrazione di syncPl restano nel legacy; qui sono il pannello del piano (specchio dei controlli, pagine, apertura), la sonda di Newton (cammino, #probe, st/rs/d1, tween) i gesti sul canvas (mouse, tocco, rotellina) e, dal T5.1c3, i controlli della modalità Newton bn, it, pb, c (pp è di panel.js); draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
  * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (sonda, pan, zoom, tween), pl.mode/IT/pbs, s3.cont (controlli)
  * @emits: nessuno  @listens: DOM (pointer*, wheel, contextmenu sul canvas #plan)
  * @provides: plane {toComplex, fromComplex, unitPx, addOverlay, addPointerHandler, touches, cancelLongPress, longPressMs, longPressPx}  @uses: legacyView (ponte transitorio: controlli Newton, sec.rx)
  * Persistenza (T4.5): registra la fetta «view.pl» (chiavi newton, plan, probe); fasi: newton-off, newton, piano, sonda.
- * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
+ * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), basin-color (bcols), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
  * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1, bn, it, itv, pb, c, plan-panel, toggle-plan, close-plan, pl-* (tranne quelli di root-tools: pl-pick, pl-mv, pl-del, pl-delnote); gli altri id del piano restano nel legacy fino a main.js
  * Export: legacyBridge (transitorio)
  * Test: tests/unit/plane.test.mjs, tests/unit/plane-controls.test.mjs, tests/e2e/plane_e2e.py, tests/e2e/newton_controls_e2e.py
@@ -19,6 +19,7 @@ import {F as evalF} from '../../core/poly-math.js';
 import {tf, ticks, fmt} from '../../text/readout.js';
 import {newtonPath, modF, nearestRoot, polText} from '../../text/newton.js';
 import {PH, MK, MKA} from '../../shared/palette.js';
+import {bcols} from '../../shared/basin-color.js';
 
 /* ---- ponte transitorio verso il legacy: host (iniettato al mount), dpr (lo fissa il legacy in size()), canvas ---- */
 let H=null,pc=null,glc=null,pg=null,dpr=1;
@@ -82,7 +83,7 @@ function initGL(){try{gl=glc.getContext('webgl2',{antialias:false});if(!gl){glEr
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);for(const k of['uRes','uC','uS','uL','uKJ','uK','uR','uP','uB','uMode','uIter','uBands','uNR','uMk','uMc','uMw'])U[k]=gl.getUniformLocation(p,k)}catch(e){console.error(e);glErr='shader non compilato';gl=null}}
 function glDraw(){const r=new Float32Array(16);getAnalysis().roots.slice(0,8).forEach((z,k)=>{r[2*k]=z[0];r[2*k+1]=z[1]});
  gl.viewport(0,0,glc.width,glc.height);gl.uniform2f(U.uRes,glc.width,glc.height);gl.uniform2f(U.uC,state.pl.vcx,state.pl.vcy);gl.uniform1f(U.uS,state.pl.vs);gl.uniform1f(U.uL,state.s3.lv);gl.uniform1fv(U.uKJ,new Float32Array(state.poly.KJ));gl.uniform1fv(U.uK,new Float32Array(state.poly.K));gl.uniform2fv(U.uR,r);
- gl.uniform3fv(U.uP,new Float32Array(PH[state.s3.pph].flat()));gl.uniform3fv(U.uB,new Float32Array(H.bcols().flat()));gl.uniform1i(U.uMode,state.pl.mode==='dom'?0:1);gl.uniform1i(U.uIter,H.itEff());gl.uniform1i(U.uBands,state.s3.cont?1:0);gl.uniform1i(U.uNR,Math.min(getAnalysis().roots.length,8));{const mk=PMK();gl.uniform1f(U.uMk,mk?mk.n:0);gl.uniform1f(U.uMw,dpr*glc.width/pc.width);gl.uniform3fv(U.uMc,new Float32Array(mk?mk.c:[0,0,0]))}gl.drawArrays(gl.TRIANGLES,0,3)}
+ gl.uniform3fv(U.uP,new Float32Array(PH[state.s3.pph].flat()));gl.uniform3fv(U.uB,new Float32Array(bcols(state.pl.pbs,getAnalysis().roots.length).flat()));gl.uniform1i(U.uMode,state.pl.mode==='dom'?0:1);gl.uniform1i(U.uIter,H.itEff());gl.uniform1i(U.uBands,state.s3.cont?1:0);gl.uniform1i(U.uNR,Math.min(getAnalysis().roots.length,8));{const mk=PMK();gl.uniform1f(U.uMk,mk?mk.n:0);gl.uniform1f(U.uMw,dpr*glc.width/pc.width);gl.uniform3fv(U.uMc,new Float32Array(mk?mk.c:[0,0,0]))}gl.drawArrays(gl.TRIANGLES,0,3)}
 function planLabels(w,h,u,X,Y){const T=(s,x,y,f,k)=>{pg.lineWidth=3.2*u;pg.strokeStyle=k;pg.strokeText(s,x,y);pg.fillStyle=f;pg.fillText(s,x,y)},WH='#fff',HD='rgba(0,0,0,.7)';
  pg.font=`600 ${11*u}px system-ui`;pg.textAlign='center';pg.textBaseline='middle';pg.lineJoin='round';
  if(!state.s3.polar){for(const t of ticks(state.pl.vcx-state.pl.vs,state.pl.vcx+state.pl.vs))T(tf(t),X(t),h-9*u,WH,HD);for(const t of ticks(state.pl.vcy-state.pl.vs,state.pl.vcy+state.pl.vs))T(tf(t),20*u,Y(t),WH,HD)}

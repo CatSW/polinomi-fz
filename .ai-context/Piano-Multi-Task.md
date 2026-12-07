@@ -568,7 +568,7 @@ Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei mod
 | T5.1c2 | altri controlli della barra 3D | R2 | fatto |
 | T5.1c3 | controlli della modalità Newton | R2 | fatto |
 | T5.1c4 | distribuzione solo http: rimozione di make_standalone, controllo del case, `.nojekyll`, istruzioni di esecuzione locale | R1 | fatto |
-| T5.1d | disegno 2D sul 3D, qualità dinamica, colori | R2 | da fare |
+| T5.1d | disegno 2D sul 3D, qualità dinamica, colori | R2 | fatto |
 | T5.1e | `main.js` e rimozione del legacy | R3 | da fare |
 | T5.1f | preset a sorgente unica, standalone, test, Changelog 3.0, README/Guida, `APPV` | R2 | da fare |
 

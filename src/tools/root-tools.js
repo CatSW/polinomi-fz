@@ -4,11 +4,12 @@
  * Scopo: i tre strumenti, in mutua esclusione tramite il registro strumenti del kernel; overlay con plane.addOverlay.
  * @reads: poly.*, s3.{lv,R,half,polar,cx3,cy3}, pl.{vcx,vcy,vs,IT}, getAnalysis()  @writes: poly.* (solo setPoly: kind 'root-move' e ripristino)
  * @emits: tool:changed (dal kernel)  @listens: nessuno (DOM e tastiera; il puntatore sul piano arriva da plane.addPointerHandler)
+ * Qualità dinamica (T5.1d): possiede DQ {on, scale, iter, ms, ema, n}, scritto solo dal trascinamento di «Sposta radice»; il ponte restituito lo espone con dqOn/itEff/itLabel (legacy → host itEff di plane, dqOn di surface3d, chip).
  * @provides: nessuno  @uses: plane (addOverlay, addPointerHandler, touches, cancelLongPress, toComplex, unitPx)
  * Import: ../core/kernel.js ($, registerTool, enterTool, leaveTool, use), ../core/state.js, ../core/poly-math.js
  * Id DOM posseduti: pickbar, pickmsg, pickok, pickx, movebar, moveok, movex, delbar, delmsg, delok, delx, pl-pick, pl-mv, pl-del, pl-delnote (markup dell'entry)
- * Export: initRootTools(host) -> ponte transitorio per il legacy {syncPl, closeTools, endPick, startPick, pickActive, delActive, toolBusy, dragging}
- * host (dal legacy): pc, glc, ed (ponte dell'editor), dpr, DQ, glDraw, sbDraw, drawPlan, renderPlan, calc, texts, build, drawSurf, rebuild, full,
+ * Export: initRootTools(host) -> ponte transitorio per il legacy {syncPl, closeTools, endPick, startPick, pickActive, delActive, toolBusy, dragging, dqOn, itEff, itLabel}
+ * host (dal legacy): pc, glc, ed (ponte dell'editor), dpr, glDraw, sbDraw, drawPlan, renderPlan, calc, texts, build, drawSurf, rebuild, full,
  *   setLv, size, syncPl, syncHf, analyze, autoView, cplx, toggleFS, split
  * Il servizio «editor» del contratto non espone bozza/storico: i tre strumenti usano il ponte ed (draft, begin, addAt, touch, degR, edRender, applyDraft, fzText, histUI, snapState, histPush) fino a S9/S11.
  */
@@ -103,6 +104,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&delMode)stop('delet
 /* ===== Sposta radice (piano di Gauss): trascinamento diretto di una radice con anteprima adattiva ===== */
 /* Parametri sperimentali dell'anteprima: servono misure su PC e cellulare per tararli. */
 const RDQ={iter:10,scale0:.5,minScale:.25,maxScale:.75,slow:26,fast:19,minInt3:90,maxInt3:900};
+/* qualità dinamica dell'anteprima (T5.1d, era nel legacy): on = trascinamento in corso; scale/iter = risoluzione e iterazioni dell'anteprima; ms/ema/n = misura dei frame. Valori iniziali identici a prima (.5 e 10 = RDQ.scale0 e RDQ.iter). */
+const DQ={on:false,scale:RDQ.scale0,iter:RDQ.iter,ms:0,ema:0,n:0};
+const itEff=()=>DQ.on?Math.min(state.pl.IT,DQ.iter):state.pl.IT;
+const itLabel=()=>DQ.on?`anteprima ${Math.round(DQ.scale*100)}% · ${itEff()} iter · ${DQ.ms.toFixed(0)} ms/frame`:`${state.pl.IT} iterazioni`;
 const RD={on:false,p:-1,id:null,off:[0,0],tgt:[0,0],raf:0,pend:null,timer:0,lvSaved:2,t3:0,int3:RDQ.minInt3,lastTs:0,frames:0,sumDt:0,n3:0,sum3:0};
 const setGLScale=sc=>{const k=Math.max(sc,96/Math.min(pc.width,pc.height)),w=Math.round(pc.width*k),h=Math.round(pc.height*k);if(H.glc.width!==w||H.glc.height!==h){H.glc.width=w;H.glc.height=h;H.glDraw()}};
 function rootScreen(k){const r=pc.getBoundingClientRect(),z=getAnalysis().roots[k],q=plane.unitPx();return[r.left+r.width/2+(z[0]-state.pl.vcx)*q,r.top+r.height/2-(z[1]-state.pl.vcy)*q]}
@@ -115,7 +120,7 @@ function moveEnter(){if(RD.on)endDrag();moveSnap=snapState();moveDirty=false;mov
 function moveConfirm(){if(!moveMode)return;if(RD.on)endDrag();const pre=moveSnap;const needAR=rootsOutside3D();moveKeep=true;try{stop('move')}finally{moveKeep=false}if(needAR)H.autoView();if(pre)histPush(pre,needAR?{camera:false}:null)}
 function startDrag(e,k){const p=pageOf(k);if(p<0)return false;const z=hz(e),a=getAnalysis().groups[p].a;
  Object.assign(RD,{on:true,p,id:e.pointerId,off:[a[0]-z[0],a[1]-z[1]],tgt:a.slice(),lvSaved:state.s3.lv,t3:0,int3:RDQ.minInt3,lastTs:0,frames:0,sumDt:0,n3:0,sum3:0,scale0:RDQ.scale0});
- H.DQ.on=true;H.DQ.scale=RDQ.scale0;H.DQ.ms=0;H.DQ.ema=0;H.DQ.n=0;setGLScale(H.DQ.scale);pc.style.cursor='grabbing';schedule();return true}
+ DQ.on=true;DQ.scale=RDQ.scale0;DQ.ms=0;DQ.ema=0;DQ.n=0;setGLScale(DQ.scale);pc.style.cursor='grabbing';schedule();return true}
 const schedule=()=>{if(!RD.raf)RD.raf=requestAnimationFrame(dragFrame)};
 /* aggiorna la radice trascinata e, di conseguenza, coefficienti e analisi: i coefficienti si ottengono per espansione del prodotto (nessun solver per le radici) */
 function applyTarget(){const a=getAnalysis().groups[RD.p].a;if(a[0]!==RD.tgt[0]||a[1]!==RD.tgt[1]){moveDirty=true;const ok=$('moveok');if(ok)ok.hidden=false}a[0]=RD.tgt[0];a[1]=RD.tgt[1];const[Kr,Ki]=expandPages(getAnalysis().groups,getAnalysis().lead);/* parità col monolite: il trascinamento muta in-place l'analisi corrente (a=FACT[..].a); S8 passerà a root-tools */
@@ -123,10 +128,10 @@ function applyTarget(){const a=getAnalysis().groups[RD.p].a;if(a[0]!==RD.tgt[0]|
 function dragFrame(ts){RD.raf=0;if(!RD.on)return;const t0=performance.now(),hf=state.s3.half;applyTarget();H.calc();H.texts();H.renderPlan();H.sbDraw();
  let did3=false;if(state.s3.half!==hf||t0-RD.t3>=RD.int3){const b0=performance.now();H.build();H.drawSurf();const c=performance.now()-b0;RD.int3=Math.min(RDQ.maxInt3,Math.max(RDQ.minInt3,c*4));RD.t3=performance.now();RD.n3++;RD.sum3+=c;did3=true}
  const dt=RD.lastTs?ts-RD.lastTs:0;RD.lastTs=ts;
- if(!did3&&dt>0&&dt<150){RD.frames++;RD.sumDt+=dt;H.DQ.ema=H.DQ.ema?H.DQ.ema*.8+dt*.2:dt;H.DQ.ms=H.DQ.ema;
-  if(++H.DQ.n>=6){if(H.DQ.ema>RDQ.slow&&H.DQ.scale>RDQ.minScale){H.DQ.scale=Math.max(RDQ.minScale,H.DQ.scale*.8);setGLScale(H.DQ.scale);H.DQ.n=0}else if(H.DQ.ema<RDQ.fast&&H.DQ.scale<RDQ.maxScale){H.DQ.scale=Math.min(RDQ.maxScale,H.DQ.scale*1.15);setGLScale(H.DQ.scale);H.DQ.n=0}}}}
+ if(!did3&&dt>0&&dt<150){RD.frames++;RD.sumDt+=dt;DQ.ema=DQ.ema?DQ.ema*.8+dt*.2:dt;DQ.ms=DQ.ema;
+  if(++DQ.n>=6){if(DQ.ema>RDQ.slow&&DQ.scale>RDQ.minScale){DQ.scale=Math.max(RDQ.minScale,DQ.scale*.8);setGLScale(DQ.scale);DQ.n=0}else if(DQ.ema<RDQ.fast&&DQ.scale<RDQ.maxScale){DQ.scale=Math.min(RDQ.maxScale,DQ.scale*1.15);setGLScale(DQ.scale);DQ.n=0}}}}
 /* al rilascio: ripristina risoluzione e iterazioni dell'utente e produce il rendering finale completo */
-function endDrag(){if(!RD.on)return;RD.on=false;cancelAnimationFrame(RD.raf);RD.raf=0;applyTarget();const sc=H.DQ.scale,ema=H.DQ.ema;H.DQ.on=false;H.glc.width=H.glc.height=pc.width;pc.style.cursor='';
+function endDrag(){if(!RD.on)return;RD.on=false;cancelAnimationFrame(RD.raf);RD.raf=0;applyTarget();const sc=DQ.scale,ema=DQ.ema;DQ.on=false;H.glc.width=H.glc.height=pc.width;pc.style.cursor='';
  {const q0=pc.parentNode.getBoundingClientRect();if(Math.round(q0.width*H.dpr())!==pc.width||Math.round(q0.height*H.dpr())!==pc.height)H.size()}
  H.rebuild();if(state.s3.lv!==RD.lvSaved){H.setLv(Math.min(RD.lvSaved,+$('lv').max));H.full()}H.syncPl();
  window.__lastDrag={frames:RD.frames,avgFrameMs:RD.frames?+(RD.sumDt/RD.frames).toFixed(1):null,finalScale:+sc.toFixed(2),previewIter:RDQ.iter,userIter:state.pl.IT,builds3D:RD.n3,avgBuild3DMs:RD.n3?+(RD.sum3/RD.n3).toFixed(1):null};console.info('Sposta radice',window.__lastDrag)}
@@ -176,4 +181,4 @@ return{
  closeTools:()=>{stop('delete');stop('move')},
  endPick:()=>{if(cur==='pick'){pickQuiet=true;try{leaveTool()}finally{pickQuiet=false}}},
  startPick,
- pickActive:()=>pickMode,delActive:()=>delMode,toolBusy:()=>pickMode||delMode||moveMode,dragging:()=>RD.on}}
+ pickActive:()=>pickMode,delActive:()=>delMode,toolBusy:()=>pickMode||delMode||moveMode,dragging:()=>RD.on,dqOn:()=>DQ.on,itEff,itLabel}}
