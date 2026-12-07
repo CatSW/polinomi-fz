@@ -5,13 +5,13 @@ author: IK0VCK
 type: changelog
 product: polinomi-fz
 license: MIT
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 # Changelog Esploratore di Polinomi
 
 Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/)
 
-## [3.0] — 2026-12-07
+## [3.0] — 2026-12-08
 
 Suddivisione interna in moduli, nessuna modifica funzionale.
 

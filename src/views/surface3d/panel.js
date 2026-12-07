@@ -7,15 +7,16 @@
  *   Dal T5.1c3 anche pp (fase di colore, s3.pph) con la copia p-pp e syncPp. Resta nel legacy il cablaggio di p-sc e Ctrl+R (condivisi col pannello del piano o globali).
  * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/pph/gfx/yoff, pl.probe (via ponte)
  * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
- * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR, syncHf, syncPp}  @uses: legacyView (ponte transitorio: ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, syncPl, touchAge, markTouch, costanti)
- * Import: kernel ($, registerPersist, provide, use), state (state, getAnalysis), surface3d (legacyBridge, transitorio)
+ * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR, syncHf, syncPp}  @uses: shared/dom (ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, syncPl, touchAge, markTouch, costanti)
+ * Import: kernel ($, registerPersist, provide), state (state, getAnalysis), shared/dom (ev, sl, ck, sel), surface3d (legacyBridge, transitorio)
  * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), h, hv, dm, hf, up, l, a, an, rc, pp (barra), p-pp, surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
  * Persistenza (T4.5): registra la fetta «view.s3» (chiavi R, level, height, offset, domain, halfPlane, aboveLevel, phasePalette, bands, logHeight, realCurves3D, autoRotate, animate, graphics, camera, center3D); fasi: centro, range, dominio, barra, altezza, grafica, quota.
  * Export: initPanel(host) -> {cenSync, syncWire, initQuality, dragging, takePanDirty}
  * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
  */
-import {$, registerPersist, provide, use} from '../../core/kernel.js';
+import {$, registerPersist, provide} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
+import {ev, sl, ck, sel} from '../../shared/dom.js';
 import {legacyBridge as S3} from './surface3d.js';
 
 /* ---- scala R (10/100) e quota del livello (T5.1c1): servizio «panel3d», disponibile dal caricamento del modulo; setR richiede initPanel (host rebuild/resetView) ---- */
@@ -101,10 +102,10 @@ export function initPanel(h){
  $('p-c0').onclick=()=>{state.s3.cx3=state.s3.cy3=0;cenSync();build();drawSurf()};
  cenSync();
 
- /* ---- persistenza (T4.5): fetta «view.s3»; l'ordine delle fasi lo fissa persist (VIEW_SEQ), i controlli della barra e le funzioni condivise arrivano da legacyView ---- */
+ /* ---- persistenza (T4.5): fetta «view.s3»; l'ordine delle fasi lo fissa persist (VIEW_SEQ), i controlli della barra si impostano con gli helper di shared/dom ---- */
  registerPersist('view.s3',{version:2,
   get:()=>({R:state.s3.R,level:state.s3.lv,height:state.s3.hs,offset:state.s3.yoff,domain:state.s3.polar?'polar':'cartesian',halfPlane:state.s3.half,aboveLevel:state.s3.upm,phasePalette:state.s3.pph,bands:state.s3.cont,logHeight:state.s3.lg,realCurves3D:state.s3.showR,autoRotate:state.s3.auto,animate:state.s3.anim,graphics:{smooth:state.s3.gfx.SMO,upperLight:state.s3.gfx.LU,lowerLight:state.s3.gfx.LD,softboxUpper:state.s3.gfx.SXU,softboxLower:state.s3.gfx.SXD,intensity:{spotUpper:state.s3.gfx.IU,softboxUpper:state.s3.gfx.IBU,spotLower:state.s3.gfx.ID,softboxLower:state.s3.gfx.IBD},lightMarkers:state.s3.gfx.LMK,material:['matte','gloss','wireframe'][state.s3.gfx.MAT]},camera:{yaw:state.s3.yaw,pitch:state.s3.pitch,zoom:state.s3.zoom},center3D:{re:state.s3.cx3,im:state.s3.cy3}}),
-  set:(o,opt)=>{const V=use('legacyView'),{ev,sl,ck,sel}=V,rb=!!(opt&&opt.rebuild),ph=opt&&opt.phase;
+  set:(o,opt)=>{const rb=!!(opt&&opt.rebuild),ph=opt&&opt.phase;
    switch(ph){
     case 'centro':{const c3=o.center3D;if(c3){if(c3.re!==state.s3.cx3||c3.im!==state.s3.cy3){state.s3.cx3=c3.re;state.s3.cy3=state.s3.half?0:c3.im;if(!rb&&o.R===undefined)build()}}else if(rb){state.s3.cx3=state.s3.cy3=0}cenSync();break}
     case 'range':if(o.R!==undefined){rScale(o.R>10?100:10);setRv(o.R,'v')}else if(rb)h.rebuild();break;

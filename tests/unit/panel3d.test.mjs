@@ -15,11 +15,10 @@ els.lv.max = '9'; els.r.max = '10';
 globalThis.document = {getElementById: id => els[id], querySelectorAll: () => [], activeElement: null};
 globalThis.Event = class { constructor(t) { this.type = t } };
 
-const {provide, use, listPersist} = await import('../../src/core/kernel.js');
+const {use, listPersist} = await import('../../src/core/kernel.js');
 const {state, setPoly, getAnalysis} = await import('../../src/core/state.js');
 const {initPanel} = await import('../../src/views/surface3d/panel.js');
 const {legacyBridge: S3} = await import('../../src/views/surface3d/surface3d.js');
-provide('legacyView', {ev() {}, sl() {}, ck() {}, sel() {}});
 Object.assign(state.s3, {R: 2, hs: 1, yoff: 0, lv: 1, cx3: 0, cy3: 0, half: false, gfx: {MAT: 0}});
 const P = use('panel3d');
 const log = [];

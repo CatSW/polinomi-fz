@@ -2,7 +2,7 @@
 title: Piano Multi-Task Esploratore f(z) 3.0 - Modularizzazione
 solution: polinomi-fz
 release_target: Esploratore di polinomi 3.0
-updated: 2026-12-06
+updated: 2026-12-08
 status: IN_PROGRESS
 workflow: TDM 1.0
 ---
@@ -546,7 +546,7 @@ La sezione pure resta saltata, per le funzioni non più globali. Finché non ci 
   - .ai-context/docs/module-map.md
 
 ## M5 - Chiusura
-<next_task>
+
 ### T5.1 - S11 Rimozione del legacy e chiusura (R2, spezzato in sotto-task)
 
 Nota di revisione (2026-12-06): `src/legacy.js` non era solo da svuotare dei moduli già pronti: conteneva ancora logica viva senza proprietario (gesti e sonda del piano, pannello del piano, controlli 3D, `drawSurf2D`/`refCirc`/`DQ`, orchestrazione e loop). T5.1 resta il task-contenitore; il lavoro è suddiviso nei sotto-task qui sotto, ciascuno con commit `[PFZ-T5.1x]` e verifica locale completa (`check_deps`, `node --test` con reporter TAP, golden `--check`, tutti gli `tests/e2e/*.py`). Il criterio di chiusura di T5.1 è quello originale: `src/legacy.js` rimosso, `check_deps.py` verde, 2.9 e 3.0 equivalenti sui golden, standalone, documentazione, `APPV = 3.0`. Le correzioni di T5.2 vengono dopo la chiusura di T5.1f.
@@ -646,9 +646,9 @@ Documentazione, solo a codice finito: README e Manuale dicono ancora di aprire i
 - `tests/e2e/*.py`: tutti usano `ThreadingTCPServer` (il server a thread singolo causava timeout casuali di avvio pagina). `persist_e2e.py` impiega ~115 s anche così: non è un difetto, ha attese reali.
 - Il bundler non segnala file richiesti ma assenti (`src/main.js` non esiste ancora): controllare sempre che ogni percorso richiesto sia nel bundle.
 - Procedura per ogni sotto-task: context-request → context-out → ZIP `FromLlm-<id>.zip` con file modificati e script `.turbo-ai/temp/FromLlm-<id>-verify.py` → `ToLlm.txt` → commit `[PFZ-<id>]`.
-</next_task>
----
 
+---
+<next_task>
 ### T5.2 Fix bug scoperti
 
 Raccolta dei difetti emersi durante la conversione, anche preesistenti nella 2.9. Regola: ogni difetto scoperto in un task si annota qui nello stesso commit del task; la correzione si fa dopo la conversione, con parità baseline come prima (la baseline 2.9 non si tocca: dopo i fix i test di parità vanno aggiornati dove la baseline è la parte sbagliata). Non si corregge un bug dentro un task di estrazione.
@@ -670,7 +670,7 @@ Raccolta dei difetti emersi durante la conversione, anche preesistenti nella 2.9
 #### Note di processo
 - T4.2 è stato chiuso con `tests/unit/plane.test.mjs` rosso: il test contava tre `use('plane').addOverlay(` in `legacy.js`, che T4.2 aveva spostato in `tools/root-tools.js`. Corretto nel commit di T4.3. Criterio da applicare a ogni task: eseguire tutti gli unit test e riportare l'esito completo (non solo i test del modulo nuovo) prima del commit.
 - I test che leggono il testo di `src/legacy.js` (oggi `plane.test.mjs`) vanno aggiornati in T5.1 quando il file sparisce.
-
+</next_task>
 ### M42 - END OF PLAN
 
 #### T42.1 Guru Meditation

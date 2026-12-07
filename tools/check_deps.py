@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 0.7 - 2026-12-07
+# Version 0.8 - 2026-12-08
 """Verifica strutturale dei moduli di src/ (regola dei livelli, niente cicli, dimensione, intestazione).
 
   check_deps.py [--root DIR]
 
-Livelli: L0 puri (poly-math, poly-text, readout, newton, palette, basin-color, shaders, data/presets) · L1 kernel, state · L2 moduli di funzione
+Livelli: L0 puri (poly-math, poly-text, readout, newton, palette, basin-color, shaders, data/presets, shared/dom) · L1 kernel, state · L2 moduli di funzione
 (mai un altro L2 di un'altra fetta) · L3 main.js (importa quel che vuole). Dal T5.1e1 src/legacy.js non esiste più: main.js è soggetto
 agli stessi controlli degli altri moduli.
 Controlli per modulo: import solo nominali (anche su più righe; niente default/namespace), nessun
@@ -36,7 +36,7 @@ MAX_HEADER_LINES = 20
 HEADER_FIELDS = ["Scopo:", "@reads", "@writes", "@emits", "@listens", "@provides", "@uses",
                  "Import:", "Id DOM posseduti", "Export:"]
 
-L0 = {"src/core/poly-math.js", "src/text/poly-text.js", "src/text/readout.js", "src/text/newton.js", "src/shared/palette.js", "src/shared/basin-color.js", "src/views/surface3d/shaders.js", "src/data/presets.js"}
+L0 = {"src/core/poly-math.js", "src/text/poly-text.js", "src/text/readout.js", "src/text/newton.js", "src/shared/palette.js", "src/shared/basin-color.js", "src/views/surface3d/shaders.js", "src/data/presets.js", "src/shared/dom.js"}
 L1 = {"src/core/kernel.js", "src/core/state.js"}
 L3 = {"src/main.js"}
 # import ammessi per i moduli L1 (kernel non importa nulla; state solo kernel e L0)

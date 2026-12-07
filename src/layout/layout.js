@@ -7,15 +7,16 @@
  * @writes: state.ui.fs, state.ui.mobile, state.ui.scrollLock (via patch)
  * @emits: fs:changed  @listens: ui:message, fullscreenchange, resize, orientationchange
  * @provides: layout (toggleFS, clearSplit, isSplit, sizeHint)
- * @uses: kernel ($, bus, provide, registerPersist, use), state (patch); legacyView (ponte transitorio: select #gl)
+ * @uses: kernel ($, bus, provide, registerPersist), state (patch), shared/dom (sel)
  * Persistenza (T4.5): registra la fetta «view.ui» (chiave layout = #gl); fase: layout.
  * Id DOM posseduti: #mtb, #mpin, #mslk, #mshr, #msg, #mss, #lkmsg, bottoni fs*
- * Import: ../core/kernel.js, ../core/state.js
+ * Import: ../core/kernel.js, ../core/state.js, ../shared/dom.js (sel)
  * Export: initLayout(host) -> ponte {toggleFS, clearSplit, isSplit, size}
  */
 
-import {$, bus, provide, registerPersist, use} from '../core/kernel.js';
+import {$, bus, provide, registerPersist} from '../core/kernel.js';
 import {state, patch} from '../core/state.js';
+import {sel} from '../shared/dom.js';
 
 /**
  * host = {
@@ -28,14 +29,14 @@ export function initLayout(host) {
   let SPLIT = null;                                 // null | 'g' | 's'
   let fsDown = !!(window.matchMedia && matchMedia('(any-hover:hover)').matches);
 
-  /* ---- persistenza (T4.5): fetta «view.ui»; il gestore di #gl è ancora nel legacy (legacyView) ---- */
+  /* ---- persistenza (T4.5): fetta «view.ui»; il gestore di #gl è di main.js: la fase imposta il select ed emette change ---- */
   registerPersist('view.ui', {
     version: 2,
     get: () => ({layout: $('gl').value}),
     set: (o, opt) => {
       const ph = opt && opt.phase;
       if (ph !== 'layout') throw new Error('view.ui: fase sconosciuta: ' + ph);
-      use('legacyView').sel('gl', o.layout);
+      sel('gl', o.layout);
     },
   });
 

@@ -2,10 +2,10 @@
  * main.js — bootstrap L3: collega i moduli, esegue il loop di disegno e la sequenza di avvio.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: contenuto dell'ex src/legacy.js, rinominato senza modifiche in T5.1e1 (dimensioni dei canvas, testi, didascalie, orchestrazione full/rebuild, loop, osservatori, avvio da initGL a loadHash).
- *   Host e ponti transitori verso i moduli, e il servizio di transizione per le fette di persistenza, spariscono nei sotto-task successivi di T5.1e.
+ *   Il servizio transitorio «legacyView» è rimosso (T5.1e2): le fette di persistenza impostano i controlli con shared/dom. Restano gli host iniettati nei moduli (cablaggio dell'L3).
  * @reads: state (poly, s3, pl, sec) e analisi  @writes: valori iniziali di s3 e pl, poly via setPoly, vista del piano (resetView), rotazione automatica del 3D, sec.SECV
  * @emits: nessuno  @listens: view:applied
- * @provides: servizio di transizione per le fette di persistenza (transitorio)  @uses: panel3d, persist, plane, layout, editor
+ * @provides: nessuno  @uses: panel3d, persist, plane, layout, editor
  * Import: editor, root-tools, poly-math, readout, palette, basin-color, surface3d, overlay2d, panel, state, kernel, persist, layout, section, plane
  * Id DOM posseduti: dimensioni dei canvas plan, planGL, surf, surfBG, surfGL, rl; controlli gl, vi, fsp, fsr, ed-exp, shr, rfs-pos, p-sc, pl-sc; didascalie figcaption
  * Export: nessuno (script di avvio caricato dall'entry)
@@ -21,7 +21,7 @@ import {legacyBridge as S3} from './views/surface3d/surface3d.js';
 import {initOverlay2d} from './views/surface3d/overlay2d.js';
 import {initPanel} from './views/surface3d/panel.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
-import {use,mountView,provide,bus} from './core/kernel.js';
+import {use,mountView,bus} from './core/kernel.js';
 import {APPV,initPersist} from './persist/persist.js';
 import {initLayout} from './layout/layout.js';
 import {legacyBridge as SB} from './views/section/section.js';
@@ -88,7 +88,7 @@ const resetView=()=>{state.pl.vcx=state.pl.vcy=0;state.pl.vs=state.s3.R;PB.stopT
 const syncHf=()=>use('panel3d').syncHf();
 function analyze(){const v=state.poly.version;if(AV===v)return;AV=v;if(!AHOLD)SB.yForget();getAnalysis()}
 
-/* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. T4.2: gli strumenti sul piano (pick, sposta, cancella) vivono in tools/root-tools.js; qui RT = ponte transitorio. T4.3: JSON, link #v= e Condividi vivono in persist/persist.js; qui il legacy fornisce solo il ponte «legacyView» (T4.5). */
+/* T4.1: l'editor di f(z) (bozza, modalità, conferma, Undo/Redo, riga f(z)) vive in editor/editor.js; qui ED = ponte transitorio. T4.2: gli strumenti sul piano (pick, sposta, cancella) vivono in tools/root-tools.js; qui RT = ponte transitorio. T4.3: JSON, link #v= e Condividi vivono in persist/persist.js. */
 const ED=initEditor({cP:v=>cP(v),fmt:c=>fmt(c),viewState:()=>use('persist').viewState(),normView:v=>use('persist').normView(v),applyView:(o,r)=>use('persist').applyView(o,r),parseCfg:t=>use('persist').parseCfg(t),
  autoView:()=>autoView(),applyHold:()=>applyHold(),holdY:()=>{SB.yHold();AHOLD=true},buildHeld:()=>{try{HOLDV=true;build()}finally{HOLDV=false;AHOLD=false}},
  syncHf:()=>syncHf(),analyze:()=>analyze(),sbReset:()=>SB.reset(),drawSurf:()=>drawSurf(),
@@ -104,10 +104,7 @@ function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();let m=0;for(const r of
  use('panel3d').setLevel((cv+S3.mmax())/2);full();setOff(calibOff())}
 /* ---- Salvataggio/caricamento JSON e link condivisibili (versione 1.1; superficie 3D WebGL dalla 1.2) ---- */
 $('rdm').textContent='Guida - Ver. '+APPV;
-/* T4.5: persistenza = fette per modulo (editor: «f»; panel, plane, section, layout: «view.*»); ordine di applicazione e codec in persist/persist.js. Il legacy tiene solo il ponte transitorio «legacyView» (controlli e funzioni che i moduli non possiedono ancora) e, a vista applicata, ridisegna. */
-{const ev=(id,t)=>$(id).dispatchEvent(new Event(t,{bubbles:true})),sl=(id,v)=>{$(id).value=v;ev(id,'input')},
- ck=(id,v)=>{if(v===undefined||$(id).checked===v)return;$(id).checked=v;ev(id,'change')},sel=(id,v)=>{if(v===undefined||$(id).value===v)return;$(id).value=v;ev(id,'change')};
- provide('legacyView',{ev,sl,ck,sel,planViewSet:()=>{state.sec.rx=null}})}
+/* T4.5: persistenza = fette per modulo (editor: «f»; panel, plane, section, layout: «view.*»); ordine di applicazione e codec in persist/persist.js. A vista applicata main.js ridisegna (view:applied). */
 bus.on('view:applied',()=>{syncPl();full()});
 initPersist({draft,draftCfg,edStatus,isZeroF,autoView:()=>autoView(),
  textFallback:(D,t,m)=>{const ta=$('ed-txt');ta.value=t;D.text=t;D.txtEdit=false;ta.focus();ta.select();edStatus(m)}});

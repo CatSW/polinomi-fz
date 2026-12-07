@@ -6,15 +6,16 @@
  *   resize() è vuoto perché la dimensione dei canvas la fissa ancora il legacy; draw() resta sincrono come drawReal().
  * @reads: poly.K, poly.KJ, poly.version, analisi (radici, estremi reali), s3.R/cx3/cy3, pl.vcx/vcy/vs  @writes: sec.* (SECV, SM, SD, STH, SRE, SIM, SP, rzoom, rx)
  * @emits: nessuno  @listens: nessuno
- * @provides: section {plane, curve3D}  @uses: legacyView (ponte transitorio: checkbox #p-sc)
+ * @provides: section {plane, curve3D}  @uses: shared/dom (ck)
  * Persistenza (T4.5): registra la fetta «view.sec» (chiavi sectionVisible, section, sectionView); fasi: visibile, vista, sezione.
- * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F, coList, rtsC), readout (tf, ticks, fmt, curItems, curHTML)
+ * Import: kernel (registerView, provide, $), state (state, getAnalysis), shared/dom (ck), poly-math (F, coList, rtsC), readout (tf, ticks, fmt, curItems, curHTML)
  * Id DOM posseduti: wr, rl, rz, rcur, rcur2, ranote, toggle-sec, close-sec, sec-* (sec-panel, sec-A, sec-B, sec-d, sec-dv, sec-th, sec-thv, sec-rs, sec-re, sec-im, sec-mode, sec-tt, sec-msg), sp0-1, sx0-1, sy0-1, vx0-1, vy0-1
  * Export: legacyBridge (transitorio)
  * Test: tests/unit/section.test.mjs
  */
-import {$, registerView, provide, registerPersist, use} from '../../core/kernel.js';
+import {$, registerView, provide, registerPersist} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
+import {ck} from '../../shared/dom.js';
 import {F as evalF, coList, rtsC} from '../../core/poly-math.js';
 import {tf, ticks, fmt, curItems, curHTML} from '../../text/readout.js';
 
@@ -212,12 +213,12 @@ function curve3D(){const tm=secTm(),t0=secT0(),ts=Array.from({length:161},(_,k)=
  return{pts,roots:ts.filter(o=>o.k<0).map(o=>o.t),t0,tm}}
 
 
-/* ---- persistenza (T4.5): fetta «view.sec»; #p-sc (visibilità del grafico) è ancora cablato dal legacy ---- */
+/* ---- persistenza (T4.5): fetta «view.sec»; #p-sc (visibilità del grafico) si imposta con ck di shared/dom ---- */
 registerPersist('view.sec',{version:2,
  get:()=>({sectionVisible:state.sec.SECV,section:{mode:state.sec.SM,offset:state.sec.SD,angleDeg:state.sec.STH,showRe:state.sec.SRE,showIm:state.sec.SIM,points:state.sec.SP.map(p=>({root:p.k,re:p.x,im:p.y}))},sectionView:state.sec.rzoom?{mode:'roots'}:state.sec.rx?{mode:'range',center:state.sec.rx[0],halfWidth:state.sec.rx[1]}:{mode:'auto'}}),
  set:(o,opt)=>{const ph=opt&&opt.phase;
   switch(ph){
-   case 'visibile':if(o.sectionVisible!==undefined)use('legacyView').ck('p-sc',o.sectionVisible);break;
+   case 'visibile':if(o.sectionVisible!==undefined)ck('p-sc',o.sectionVisible);break;
    case 'vista':if(o.sectionView){const q=o.sectionView;state.sec.rzoom=q.mode==='roots';state.sec.rx=q.mode==='range'?[q.center,q.halfWidth]:null;$('rz').style.borderColor=state.sec.rzoom?'var(--ac)':''}break;
    case 'sezione':if(o.section){const q=o.section;state.sec.SM=q.mode;state.sec.SD=q.offset;state.sec.STH=q.angleDeg;state.sec.SRE=q.showRe!==false;state.sec.SIM=q.showIm!==false;$('sec-re').checked=state.sec.SRE;$('sec-im').checked=state.sec.SIM;SBAD=false;SMSG='';if(q.points)state.sec.SP=q.points.map(p=>({k:p.root!==null&&p.root<getAnalysis().roots.length?p.root:null,n:getAnalysis().roots.length,x:p.re,y:p.im}));secPre();secSync()}break;
    default:throw new Error('view.sec: fase sconosciuta: '+ph)}}});

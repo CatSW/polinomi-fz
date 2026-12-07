@@ -4,17 +4,18 @@
  * Scopo: disegna la base del piano (GL + canvas 2D) e, dopo di essa nello stesso frame, gli overlay registrati con addOverlay(); sostituisce il monkey-patch di drawPlan.
  *   Transitorio (finché surface3d, root-tools e main.js non sono estratti): legacyBridge e host (css, itEff, pre, section, drawSurf, renderPlan, syncPl, vistaIntera, chip, markTouch, più build, full, rebuild per i controlli, T5.1c3; spariscono in T5.1e);
  *   il pannello Radici e l'orchestrazione di syncPl restano nel legacy; qui sono il pannello del piano (specchio dei controlli, pagine, apertura), la sonda di Newton (cammino, #probe, st/rs/d1, tween) i gesti sul canvas (mouse, tocco, rotellina) e, dal T5.1c3, i controlli della modalità Newton bn, it, pb, c (pp è di panel.js); draw() è vuoto perché il legacy disegna ancora con renderPlan/drawPlan.
- * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: pl.probe, pl.START, pl.vcx/vcy/vs (sonda, pan, zoom, tween), pl.mode/IT/pbs, s3.cont (controlli)
+ * @reads: poly.K, poly.KJ, analisi (radici), s3.R/lv/polar/half/cont/pph, pl.vcx/vcy/vs/mode/probe  @writes: sec.rx (azzerato al cambio di vista del piano, fase «piano»), pl.probe, pl.START, pl.vcx/vcy/vs (sonda, pan, zoom, tween), pl.mode/IT/pbs, s3.cont (controlli)
  * @emits: nessuno  @listens: DOM (pointer*, wheel, contextmenu sul canvas #plan)
- * @provides: plane {toComplex, fromComplex, unitPx, addOverlay, addPointerHandler, touches, cancelLongPress, longPressMs, longPressPx}  @uses: legacyView (ponte transitorio: controlli Newton, sec.rx)
+ * @provides: plane {toComplex, fromComplex, unitPx, addOverlay, addPointerHandler, touches, cancelLongPress, longPressMs, longPressPx}  @uses: shared/dom (ev, sl, ck, sel)
  * Persistenza (T4.5): registra la fetta «view.pl» (chiavi newton, plan, probe); fasi: newton-off, newton, piano, sonda.
- * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK, MKA), basin-color (bcols), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
+ * Import: kernel (registerView, provide, $), state (state, getAnalysis), shared/dom (ev, sl, ck, sel), poly-math (F), palette (PH, MK, MKA), basin-color (bcols), readout (tf, ticks, fmt), newton (newtonPath, modF, nearestRoot, polText)
  * Id DOM posseduti: wp, plan, planGL (canvas), probe, st, rs, d1, bn, it, itv, pb, c, plan-panel, toggle-plan, close-plan, pl-* (tranne quelli di root-tools: pl-pick, pl-mv, pl-del, pl-delnote); gli altri id del piano restano nel legacy fino a main.js
  * Export: legacyBridge (transitorio)
  * Test: tests/unit/plane.test.mjs, tests/unit/plane-controls.test.mjs, tests/e2e/plane_e2e.py, tests/e2e/newton_controls_e2e.py
  */
-import {$, registerView, provide, registerPersist, use} from '../../core/kernel.js';
+import {$, registerView, provide, registerPersist} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
+import {ev, sl, ck, sel} from '../../shared/dom.js';
 import {F as evalF} from '../../core/poly-math.js';
 import {tf, ticks, fmt} from '../../text/readout.js';
 import {newtonPath, modF, nearestRoot, polText} from '../../text/newton.js';
@@ -221,14 +222,14 @@ function bindControls(){const on=(id,t,fn)=>{const e=$(id);if(e)e[t]=fn};
 function mount(ctx){H=ctx.host;pc=$('plan');glc=$('planGL');pg=pc.getContext('2d');bindProbe();bindGestures();bindPanel();bindControls()}
 
 
-/* ---- persistenza (T4.5): fetta «view.pl»; i controlli di Newton, il tween e il cammino della sonda sono ancora del legacy (legacyView) ---- */
+/* ---- persistenza (T4.5): fetta «view.pl»; i controlli di Newton si impostano con gli helper di shared/dom; tween e cammino della sonda sono di questo modulo ---- */
 registerPersist('view.pl',{version:2,
  get:()=>({newton:{on:state.pl.mode==='new',iterations:state.pl.IT,basinPalette:state.pl.pbs},plan:{cx:state.pl.vcx,cy:state.pl.vcy,scale:state.pl.vs},probe:state.pl.probe.slice()}),
- set:(o,opt)=>{const V=use('legacyView'),ph=opt&&opt.phase;
+ set:(o,opt)=>{const ph=opt&&opt.phase;
   switch(ph){
-   case 'newton-off':if(o.newton&&state.pl.mode==='new'){$('bn').checked=false;V.ev('bn','change')}break;
-   case 'newton':if(o.newton){const n=o.newton;V.sl('it',n.iterations);V.sel('pb',n.basinPalette);V.ck('bn',n.on)}break;
-   case 'piano':if(o.plan){state.pl.vcx=o.plan.cx;state.pl.vcy=o.plan.cy;state.pl.vs=o.plan.scale;tw=null;V.planViewSet()}break;
+   case 'newton-off':if(o.newton&&state.pl.mode==='new'){$('bn').checked=false;ev('bn','change')}break;
+   case 'newton':if(o.newton){const n=o.newton;sl('it',n.iterations);sel('pb',n.basinPalette);ck('bn',n.on)}break;
+   case 'piano':if(o.plan){state.pl.vcx=o.plan.cx;state.pl.vcy=o.plan.cy;state.pl.vs=o.plan.scale;tw=null;state.sec.rx=null}break;
    case 'sonda':if(o.probe){state.pl.probe=o.probe.slice();state.pl.START=state.pl.probe.slice();path=[]}break;
    default:throw new Error('view.pl: fase sconosciuta: '+ph)}}});
 
