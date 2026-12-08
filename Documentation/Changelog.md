@@ -19,6 +19,9 @@ Suddivisione interna in moduli, nessuna modifica funzionale.
 - L'applicazione è formata da più file e va servita via http(s): si usa dall'indirizzo pubblicato oppure in locale con un piccolo server (vedi README). Non si apre più con doppio clic da `file://`; l'HTML singolo delle versioni 2.x resta valido.
 - Formato JSON e link condivisi invariati: file e link 2.x si caricano.
 
+### Corretto
+- Tacche degli assi: con un intervallo molto più stretto della risoluzione dei valori (ad esempio un intervallo di ampiezza 2 attorno a 1e16) il calcolo non terminava e lanciava «Invalid array length», interrompendo il disegno della sezione; in particolare Undo non compariva dopo l'aggiunta di una radice dal piano. Con estremi non finiti o intervallo vuoto non si disegnano tacche. Difetto presente già nella 2.9.
+
 ## [2.9] — 2026-11-29
 
 Raffinamento UI. Su PC (dispositivi con hover) nulla cambia rispetto alla 2.8, tranne le cifre della forma fattorizzata nel box f(z).

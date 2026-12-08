@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # tests/e2e/editor_tools_e2e.py - e2e del ponte editor <-> strumenti sul piano: «Radice dal piano» (a editor chiuso e aperto), «Cancella radice»,
-# «Sposta radice» (conferma e annulla), Undo dopo ciascuna, divieto di cancellare con bozza aperta, frecce tra le radici nel pannello.
+# «Sposta radice» (conferma e annulla), Undo dopo ciascuna, divieto di cancellare con bozza aperta, frecce tra le radici nel pannello,
+# radice aggiunta in (0.72, 0.28) senza errori (T5.2a).
 # © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root for full license information.
 # Uso: python tests/e2e/editor_tools_e2e.py [--entry PERCORSO_HTML]   (es. --entry tests/baseline/Esploratore_di_Polinomi-2.9.html per il confronto)
@@ -147,19 +148,24 @@ def sc_pick_closed(p):
         check("Undo ripristina f(z) dopo «Radice dal piano»", p.fz() == f0)
 
 
-def sc_known_ticks(p):
-    """Difetto noto della 2.9 (presente anche nella baseline): aggiungere dal piano la radice nel punto (0.72, 0.28) del piano fa lanciare a ticks()
-    «RangeError: Invalid array length» (intervallo non finito?) durante il disegno della sezione; l'eccezione interrompe applyDraft prima di histPush
-    e Undo non compare. Non conteggiato: XFAIL finché il difetto esiste, XPASS quando viene corretto (allora promuovere a verifica)."""
+def sc_ticks(p):
+    """Era il difetto noto della 2.9 (ticks, T5.2a): aggiungere dal piano la radice nel punto (0.72, 0.28) faceva lanciare a ticks()
+    «RangeError: Invalid array length» durante il disegno della sezione; l'eccezione interrompeva applyDraft prima di histPush e Undo non compariva.
+    Ora verifica: nessun errore, f(z) cambia, Undo visibile e ripristina f(z). Sulla baseline 2.9 (--entry tests/baseline/...) fallisce: atteso."""
+    f0 = p.fz()
     p.open_plan()
     p.click("pl-pick")
     p.wait(300)
     p.click_plan(0.72, 0.28)
     p.click("pickok")
     p.wait(900)
-    broken = bool(p.errors) or p.hidden("fz-undo")
-    print(("XFAIL difetto noto 2.9 (ticks, sezione)" if broken else "XPASS difetto risolto: promuovere a verifica")
-          + f"  [Undo nascosto={p.hidden('fz-undo')}; {p.err() or 'nessun errore'}]")
+    check("radice aggiunta in (0.72, 0.28): nessun errore di pagina/console", not p.errors, p.err())
+    check("radice aggiunta in (0.72, 0.28): f(z) cambia", p.fz() != f0, repr(p.fz()[:50]))
+    vis = not p.hidden("fz-undo")
+    check("radice aggiunta in (0.72, 0.28): Undo visibile", vis)
+    if vis:
+        p.undo_if_visible()
+        check("Undo ripristina f(z) dopo la radice in (0.72, 0.28)", p.fz() == f0)
 
 
 def sc_pick_open(p):
@@ -296,7 +302,7 @@ def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
         for name, fn in [("markup", sc_ids), ("radice dal piano (editor chiuso)", sc_pick_closed), ("radice dal piano (editor aperto)", sc_pick_open),
-                         ("cancella con bozza aperta", sc_delete_blocked), ("cancella radice", sc_delete), ("sposta radice", sc_move), ("frecce nel pannello", sc_arrows)]:
+                         ("cancella con bozza aperta", sc_delete_blocked), ("cancella radice", sc_delete), ("sposta radice", sc_move), ("frecce nel pannello", sc_arrows), ("radice in (0.72, 0.28) (T5.2a)", sc_ticks)]:
             p = None
             try:
                 p = Page(br, url)
@@ -307,15 +313,6 @@ def main():
             finally:
                 if p:
                     p.pg.close()
-        p = None
-        try:
-            p = Page(br, url)
-            sc_known_ticks(p)
-        except Exception as e:
-            print(f"INFO difetto noto: scenario non eseguibile ({type(e).__name__}: {str(e).splitlines()[0][:120]})")
-        finally:
-            if p:
-                p.pg.close()
         br.close()
     srv.shutdown()
     fails = [n for n, ok in results if not ok]

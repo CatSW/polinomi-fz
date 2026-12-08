@@ -9,7 +9,8 @@
  * Id DOM posseduti: nessuno (eolFix, che tocca il DOM, resta fuori da questo modulo)
  * Export: TINY, ticks, tf, cP, ang1, curItems, curHTML, fmt
  */
-export const ticks=(a,b)=>{const r=(b-a)/5,m=Math.pow(10,Math.floor(Math.log10(r))),s=(r/m<2?1:r/m<5?2:5)*m,o=[];for(let v=Math.ceil(a/s)*s;v<=b+s*1e-9;v+=s)o.push(Math.abs(v)<s*1e-9?0:v);return o};
+/* T5.2a: estremi non finiti o intervallo vuoto → nessuna tacca; con intervallo più stretto della risoluzione dei valori (passo < ulp di v) v+s non avanzava e il ciclo non finiva («Invalid array length»): ora si esce al primo passo senza avanzamento. Stessi valori di prima negli altri casi. */
+export const ticks=(a,b)=>{if(!isFinite(a)||!isFinite(b)||!(b>a))return[];const r=(b-a)/5,m=Math.pow(10,Math.floor(Math.log10(r))),s=(r/m<2?1:r/m<5?2:5)*m,o=[];for(let v=Math.ceil(a/s)*s,w;v<=b+s*1e-9;v=w){o.push(Math.abs(v)<s*1e-9?0:v);w=v+s;if(!(w>v))break}return o};
 export const tf=v=>String(+v.toPrecision(3)).replace('-','−');
 /* lettura del cursore (1.5; Re f e Im f dalla 1.6; pannello sovrapposto a schermo intero dalla 1.7, alimentato da questa stessa funzione), uguale nel piano di Gauss e nella sezione: z, |z|, arg z, Re f(z), Im f(z), |f(z)|, arg f(z). arg z in (−180°,180°]; arg f(z) in [0°,360°) come nel grafico della fase,
    «non definita» se |f| ≤ tz. Ogni voce è non divisibile: a capo solo tra una voce e l'altra. Valori e formati numerici invariati (5 cifre significative, angoli a 2 decimali). */

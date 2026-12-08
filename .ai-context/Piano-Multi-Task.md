@@ -648,28 +648,30 @@ Documentazione, solo a codice finito: README e Manuale dicono ancora di aprire i
 - Procedura per ogni sotto-task: context-request → context-out → ZIP `FromLlm-<id>.zip` con file modificati e script `.turbo-ai/temp/FromLlm-<id>-verify.py` → `ToLlm.txt` → commit `[PFZ-<id>]`.
 
 ---
+
+### T5.2 Fix bug scoperti (T5.2a chiuso; ora T5.2b)
+
+Raccolta dei difetti emersi durante la conversione, anche preesistenti nella 2.9. Regola: ogni difetto scoperto in un task si annota qui nello stesso commit del task; la correzione si fa dopo la conversione, con parità baseline come prima (la baseline 2.9 non si tocca: dopo i fix i test di parità vanno aggiornati dove la baseline è la parte sbagliata). Non si corregge un bug dentro un task di estrazione. Le fix si annotano man mano nel Changelog 3.0, sezione «Corretto».
+
+#### Sotto-task
+- **T5.2a** (fatto): `ticks()` in `src/text/readout.js`. Causa reale: intervallo più stretto della risoluzione dei valori (passo minore dell'ulp di v, quindi `v+=s` non avanza: ciclo infinito, «Invalid array length»). Gli estremi non finiti davano già `[]` nella formula originale. Fix: guard iniziale non finito/vuoto + uscita al primo passo senza avanzamento (R1). `sc_known_ticks` promosso a `sc_ticks` in `editor_tools_e2e.py`. Se in locale `sc_ticks` fallisce ancora, il chiamante di `ticks()` riceve un intervallo diverso da quello ipotizzato: servono i punti di chiamata (`rg -n "ticks\(" src`).
 <next_task>
-### T5.2 Fix bug scoperti
-
-Raccolta dei difetti emersi durante la conversione, anche preesistenti nella 2.9. Regola: ogni difetto scoperto in un task si annota qui nello stesso commit del task; la correzione si fa dopo la conversione, con parità baseline come prima (la baseline 2.9 non si tocca: dopo i fix i test di parità vanno aggiornati dove la baseline è la parte sbagliata). Non si corregge un bug dentro un task di estrazione.
-
-#### Bug confermati
-- **Gestori di qualità registrati dopo `loadHash()`** (da T3.4). Gli handler di p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm (oggi `initQuality()` in `src/views/surface3d/panel.js`) vengono registrati dopo `loadHash()` in `legacy.js`. `applyView` li pilota con eventi sintetici (ck/sl), quindi con `graphics` nell'hash all'avvio nessun handler li riceve: i controlli mostrano i valori dell'hash ma `state.s3.gfx` resta di default. Presente nella baseline 2.9.
+- **T5.2b** (corrente, R2): gestori di qualità registrati dopo `loadHash()` (da T3.4). Gli handler di p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm (oggi `initQuality()` in `src/views/surface3d/panel.js`) vengono registrati dopo `loadHash()`. `applyView` li pilota con eventi sintetici (ck/sl), quindi con `graphics` nell'hash all'avvio nessun handler li riceve: i controlli mostrano i valori dell'hash ma `state.s3.gfx` resta di default. Presente nella baseline 2.9.
   - Fix: registrarli prima di `loadHash()` (fondere `initQuality` in `initPanel`, o far sì che `main.js` chiami l'init prima).
   - Test: e2e che carica con `graphics` nell'hash e verifica `state.s3.gfx` e che il 3D cambi.
   - Effetto su T4.3: `tests/e2e/persist_e2e.py` confronta con la baseline; il caso con `graphics` (casi `completo-2.9` e `solo-vista`) dopo il fix non sarà più uguale alla baseline, che continua a esportare `gfx` di default. Aggiornare il test: per quei casi confrontare con il valore atteso (l'hash), non con la baseline.
-- **`ticks()` con estremo non finito** (da T4.1/T4.2). Con un estremo non finito il ciclo for fa push senza fine e lancia «RangeError: Invalid array length» durante il disegno della sezione. Con f=z³−1 e editor chiuso, aggiungere dal piano la radice a circa 0.79+0.79i interrompe `applyDraft` prima di `histPush`: f(z) cambia ma Undo non compare. Presente anche nella baseline 2.9.
-  - Fix proposto: guard iniziale `if(!isFinite(a)||!isFinite(b)||!(b>a))return[]` (R1).
-  - Verifica: lo scenario `sc_known_ticks` di `tests/e2e/editor_tools_e2e.py` passa da XFAIL a XPASS, e va promosso a verifica.
+  - File da richiedere: `src/views/surface3d/panel.js`, `src/main.js`, `src/persist/persist.js`, `tests/e2e/persist_e2e.py`, `tests/unit/panel3d.test.mjs`, `tests/e2e/surface3d_e2e.py`, `Documentation/Changelog.md`.
+- **T5.2c** (R1): incoerenze minori, vedi sotto.
 
 #### Incoerenze minori (T4.3, nessun errore di calcolo)
-- Il messaggio «Appunti non disponibili, copia il link: …» di Condividi viene mostrato in `#lkmsg` come messaggio informativo (classe `ed-msg`, non `ed-msg err`) anche se è un fallimento della copia. Presente nella 2.9. Decisione da prendere: lasciarlo (comportamento della 2.9) oppure segnarlo come errore.
-- I campi 3 e 4 di ogni elemento di `PRE` (`aux` in `data/presets.json`) vengono destrutturati e mai usati dall'editor: dati morti. Eliminarli insieme alla sorgente unica dei preset (T5.1, passo 5) dopo aver controllato che non servano a nulla.
-- `leadOf` e `zeroA` sono definite sia in `editor.js` sia in `persist.js` (due righe ciascuna). Sistemare con una sola definizione in un modulo L0 (`poly-math.js`) quando si tocca di nuovo l'editor.
+- Messaggio «Appunti non disponibili, copia il link: …» di Condividi: **deciso, resta informativo** (classe `ed-msg`, come nella 2.9). Nessuna modifica.
+- I campi 3 e 4 di ogni elemento di `PRE` (`aux` in `data/presets.json`) vengono destrutturati e mai usati dall'editor: dati morti. Eliminarli insieme alla sorgente unica dei preset (T5.1, passo 5) dopo aver controllato che non servano a nulla; verificare prima se T5.1 l'ha già fatto.
+- `leadOf` e `zeroA` sono definite sia in `editor.js` sia in `persist.js` (due righe ciascuna). Una sola definizione in `poly-math.js` (L0) quando si tocca di nuovo l'editor.
 
 #### Note di processo
 - T4.2 è stato chiuso con `tests/unit/plane.test.mjs` rosso: il test contava tre `use('plane').addOverlay(` in `legacy.js`, che T4.2 aveva spostato in `tools/root-tools.js`. Corretto nel commit di T4.3. Criterio da applicare a ogni task: eseguire tutti gli unit test e riportare l'esito completo (non solo i test del modulo nuovo) prima del commit.
-- I test che leggono il testo di `src/legacy.js` (oggi `plane.test.mjs`) vanno aggiornati in T5.1 quando il file sparisce.
+- I test che leggono il testo di `src/legacy.js` vanno aggiornati in T5.1 quando il file sparisce (T5.1 chiuso: verificare che nessun test lo legga ancora).
+- Intestazione del Changelog 3.0: «Suddivisione interna in moduli, nessuna modifica funzionale.» A chiusura di T5.2 rivedere la frase, perché ora ci sono correzioni (sezione «Corretto»).
 </next_task>
 ### M42 - END OF PLAN
 

@@ -34,6 +34,27 @@ test('ticks: passi 1-2-5, zero esatto', () => {
   assert.ok(Object.is(ticks(-1, 1)[5], 0));
 });
 
+test('ticks: estremi non finiti o intervallo vuoto danno nessuna tacca (T5.2a)', () => {
+  for (const [a, b] of [[-Infinity, 5], [0, Infinity], [-Infinity, Infinity], [NaN, 1], [1, NaN], [5, 5], [3, 1]])
+    assert.deepEqual(ticks(a, b), [], `${a}, ${b}`);
+});
+
+test('ticks: intervallo più stretto della risoluzione dei valori termina (T5.2a)', () => {
+  for (const [a, b] of [[1e16, 1e16 + 2], [1e16, 1e16 + 4], [1e20, 1e20 + 2e4]]) {
+    const t = ticks(a, b);
+    assert.ok(Array.isArray(t) && t.length <= 1, `${a}, ${b}: ${t.length} tacche`);
+  }
+});
+
+test('ticks: stessi valori della formula originale 2.9 sugli intervalli normali (T5.2a)', () => {
+  const orig = (a, b) => { const r = (b - a) / 5, m = Math.pow(10, Math.floor(Math.log10(r))), s = (r / m < 2 ? 1 : r / m < 5 ? 2 : 5) * m, o = []; for (let v = Math.ceil(a / s) * s; v <= b + s * 1e-9; v += s) o.push(Math.abs(v) < s * 1e-9 ? 0 : v); return o };
+  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 2000; i++) {
+    const a = (rnd() - .5) * Math.pow(10, Math.floor(rnd() * 12 - 4)), w = rnd() * Math.pow(10, Math.floor(rnd() * 10 - 4)) + 1e-9;
+    assert.deepEqual(ticks(a, a + w), orig(a, a + w), `${a}, ${a + w}`);
+  }
+});
+
 test('fmt: parte immaginaria omessa se nulla', () => {
   assert.equal(fmt([1, 0]), '1.000');
   assert.equal(fmt([1, -2]), '1.000 − 2.000i');
