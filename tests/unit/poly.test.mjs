@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {F,effDeg,coList,rtsC,groupRoots,expandPages,flatten} from '../../src/core/poly-math.js';
+import {F,effDeg,leadOf,zeroA,coList,rtsC,groupRoots,expandPages,flatten} from '../../src/core/poly-math.js';
 import {ParseErr,parsePoly,polyText,fmtCoef,fnum,normHTML,factStr} from '../../src/text/poly-text.js';
 
 const golden=JSON.parse(readFileSync(new URL('../golden/golden-2.9.json',import.meta.url),'utf8'));
@@ -69,3 +69,11 @@ test('poly-text · fmtCoef / fnum (casi del golden)',()=>{
     assert.equal(fmtCoef(x,3),exp.d3,`d3 ${k}`);
     assert.equal(fmtCoef(x),exp.d6,`d6 ${k}`);
     assert.equal(fnum(x),exp.fnum,`fnum ${k}`)}});
+
+test('poly-math · leadOf / zeroA',()=>{
+  assert.deepEqual(leadOf([-1,0,0,0,1,0,0,0,0],[0,0,0,0,2,0,0,0,0]),[1,2]);
+  assert.deepEqual(leadOf([3,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0]),[3,0]);
+  assert.deepEqual(leadOf([0,0,1e-13,0,0,0,0,0,0],[0,1,0,0,0,0,0,0,0]),[0,1]);
+  assert.deepEqual(leadOf(Array(9).fill(0),Array(9).fill(0)),[0,0]);
+  assert.equal(zeroA([0,0]),true);assert.equal(zeroA([-0,0]),true);
+  assert.equal(zeroA([0,1]),false);assert.equal(zeroA([1e-300,0]),false)});

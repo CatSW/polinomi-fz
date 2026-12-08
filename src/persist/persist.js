@@ -5,7 +5,7 @@
  * @reads: nessuna chiave di stato (legge le fette con listPersist)  @writes: nessuna chiave di stato (scrive solo con set() delle fette)
  * @emits: config:applied, view:applied, ui:message (area:'link')  @listens: nessuno
  * @provides: persist {exportConfig, applyConfig, share, viewState, applyView, normView, parseCfg, exportCfg, loadHash}  @uses: nessuno
- * Import: ../core/kernel.js ($, bus, listPersist, provide), ../core/poly-math.js (cmul, effDeg, expandPages), ../text/poly-text.js (ParseErr, parsePoly, polyText)
+ * Import: ../core/kernel.js ($, bus, listPersist, provide), ../core/poly-math.js (cmul, effDeg, expandPages, leadOf, zeroA), ../text/poly-text.js (ParseErr, parsePoly, polyText)
  * Id DOM posseduti: nessuno (pulsanti Esporta/Condividi li collega layout o legacy; #lkmsg gestito da layout via ui:message)
  * Fette attese (T4.5, le registra ciascun modulo proprietario): 'f' (editor; get: {formula, coeffs, ap?, roots?}; set({K,KJ})) e le sotto-fette di vista
  *   'view.s3' (panel), 'view.pl' (plane), 'view.sec' (section), 'view.ui' (layout): get() = le sole chiavi di vista proprie; set(view, {partial, rebuild, phase}) una volta per fase.
@@ -15,7 +15,7 @@
  * Formato: app:'polinomi-fz', version, f, view invariati (confronto di version solo sul maggiore); l'opzione set(..., {rebuild}) è additiva rispetto al contratto.
  */
 import {$, bus, listPersist, provide} from '../core/kernel.js';
-import {cmul, effDeg, expandPages} from '../core/poly-math.js';
+import {cmul, effDeg, expandPages, leadOf, zeroA} from '../core/poly-math.js';
 import {ParseErr, parsePoly, polyText} from '../text/poly-text.js';
 
 export const APPV='3.0';
@@ -26,7 +26,6 @@ export const VIEW_KEYS=['R','level','height','offset','domain','halfPlane','abov
 export const VIEW_SEQ=[['view.s3','centro'],['view.pl','newton-off'],['view.s3','range'],['view.s3','dominio'],['view.s3','barra'],['view.ui','layout'],['view.s3','altezza'],['view.pl','newton'],['view.s3','grafica'],['view.sec','visibile'],['view.s3','quota'],['view.pl','piano'],['view.sec','vista'],['view.pl','sonda'],['view.sec','sezione']];
 /* ricompone la vista dalle chiavi delle fette, nell'ordine del formato; chiavi mancanti o non previste = errore di programmazione */
 export function composeView(parts){const o={};for(const k of VIEW_KEYS){if(!(k in parts))throw new Error('persist: chiave di vista mancante nelle fette: '+k);o[k]=parts[k]}for(const k of Object.keys(parts))if(!VIEW_KEYS.includes(k))throw new Error('persist: chiave di vista non prevista: '+k);return o}
-const leadOf=(Kr,Ki)=>{const n=effDeg(Kr,Ki);return[Kr[n],Ki[n]]},zeroA=A=>!A[0]&&!A[1];
 
 /* ---- Formato JSON ---- */
 export const JS_=(o,d=0)=>{if(o===null||typeof o!=='object'||Array.isArray(o)||d>=2)return JSON.stringify(o);const p='  '.repeat(d+1);return'{\n'+Object.entries(o).filter(([,v])=>v!==undefined).map(([k,v])=>p+JSON.stringify(k)+': '+JS_(v,d+1)).join(',\n')+'\n'+'  '.repeat(d)+'}'};

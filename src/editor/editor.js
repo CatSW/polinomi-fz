@@ -15,14 +15,13 @@
  */
 import {$, provide, registerPersist} from '../core/kernel.js';
 import {state, setPoly, getAnalysis, patch} from '../core/state.js';
-import {effDeg, coList, rtsC, groupRoots, expandPages, scalarMult, flatten} from '../core/poly-math.js';
+import {effDeg, coList, rtsC, groupRoots, expandPages, scalarMult, flatten, leadOf, zeroA} from '../core/poly-math.js';
 import {ParseErr, parsePoly, polyText, normHTML as normHTMLk, factStr} from '../text/poly-text.js';
 import {PRE, TIP} from '../data/presets.js';
 
 let H = null, DR = null, closeArm = 0, FZF = false;
 let ec, er, et, eg, cR, cI, aR, aI, rR, rI;
 const clonePages=p=>p.map(q=>({a:q.a.slice(),m:q.m}));
-const leadOf=(Kr,Ki)=>{const n=effDeg(Kr,Ki);return[Kr[n],Ki[n]]};
 const getFact=()=>getAnalysis().groups;
 
 /* ---- Intestazione f(z) ---- */
@@ -32,7 +31,7 @@ function fzText(){if(FZF)H.analyze();const fz=FZF&&getAnalysis().groups&&getAnal
 const toggleFZF=()=>{FZF=!FZF;fzText()};
 /* ---- Editor: bozza DR = {mode, K,KJ (coefficienti), pages, truth: rappresentazione sorgente, cOK/rOK: coerenza di ciascuna con la sorgente, solved: radici del solver per i coefficienti della bozza} ---- */
 const SUPD='⁰¹²³⁴⁵⁶⁷⁸',SUBD='₀₁₂₃₄₅₆₇₈',tl=k=>`c${SUBD[k]} · ${k===0?'1':k===1?'z':'z'+SUPD[k]}`,nzc=(r,i)=>Math.hypot(r,i)>=1e-12;
-const degR=D=>D.pages.reduce((x,q)=>x+q.m,0),zeroA=A=>!A[0]&&!A[1];
+const degR=D=>D.pages.reduce((x,q)=>x+q.m,0);
 const isZeroF=(Kr,Ki)=>effDeg(Kr,Ki)<1&&!nzc(Kr[0],Ki[0]);
 const issue=()=>{const D=DR;if(D.mode==='text'&&D.txtEdit)return'';if(D.truth==='coef'&&isZeroF(D.K,D.KJ))return'La funzione non può essere nulla (modulo 0 ovunque, fase indefinita): imposta almeno un coefficiente diverso da zero.';if(D.truth==='root'&&zeroA(D.A))return'Il coefficiente K deve essere diverso da zero.';return''};
 function edStatus(note,force){const D=DR,m=issue(),e=$('ed-msg');e.textContent=force&&note?note:(m||note||(D.dirty?'Modifiche non confermate.':''));e.className='ed-msg'+(m||(force&&note)?' err':'');$('ed-ok').disabled=!!m}
@@ -167,7 +166,7 @@ $('ed-del').onclick=()=>{const D=DR,q=D.pages[D.p];if(q.m>1)q.m--;else if(D.page
 $('ed-add').onclick=()=>{const D=DR;if(degR(D)>=8)return;const c=FR.find(c=>!D.pages.some(q=>q.a[0]===c[0]&&q.a[1]===c[1]))||[0,0];D.pages.push({a:c.slice(),m:1});D.p=D.pages.length-1;touch('root');edRender()};
 $('ed-conj').onclick=()=>{const a=DR.pages[DR.p].a;edRender(addAt([a[0],-a[1]]))};
 $('ed-opp').onclick=()=>{const a=DR.pages[DR.p].a;edRender(addAt([-a[0],-a[1]]))};
-PRE.forEach((x,j)=>{const b=document.createElement('button');b.textContent=x[0];b.title=TIP[j];b.onclick=()=>{const D=DR,[,v,R2,L2,rt]=x;D.K=Array(9).fill(0);D.KJ=Array(9).fill(0);v.forEach((c,i)=>D.K[4-i]=c);
+PRE.forEach((x,j)=>{const b=document.createElement('button');b.textContent=x[0];b.title=TIP[j];b.onclick=()=>{const D=DR,[,v,rt]=x;D.K=Array(9).fill(0);D.KJ=Array(9).fill(0);v.forEach((c,i)=>D.K[4-i]=c);
  D.pages=rt.map(([a,m])=>({a:a.slice(),m}));D.A=[1,0];D.solved=flatten(D.pages);D.truth='coef';D.cOK=D.rOK=true;D.dirty=true;D.repl=true;D.cfgView=null;D.t=effDeg(D.K,D.KJ);D.p=0;closeArm=0;D.txtEdit=false;D.text=txtOf(D);edRender()};$('ed-ex').appendChild(b)});
 $('ed-ok').onclick=applyDraft;
 $('fz-undo').onclick=()=>histStep(-1);$('fz-redo').onclick=()=>histStep(1);

@@ -13,7 +13,7 @@ Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com
 
 ## [3.0] — 2026-12-08
 
-Suddivisione interna in moduli, nessuna modifica funzionale.
+Suddivisione interna in moduli; nessuna modifica funzionale a parte le due correzioni elencate in «Corretto».
 
 ### Modificato
 - L'applicazione è formata da più file e va servita via http(s): si usa dall'indirizzo pubblicato oppure in locale con un piccolo server (vedi README). Non si apre più con doppio clic da `file://`; l'HTML singolo delle versioni 2.x resta valido.

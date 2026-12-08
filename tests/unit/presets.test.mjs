@@ -1,5 +1,5 @@
 /**
- * tests/unit/presets.test.mjs — data/presets.js (sorgente unica dei preset): parità con la baseline 2.9 e coerenza interna.
+ * tests/unit/presets.test.mjs — data/presets.js (sorgente unica dei preset): parità con la baseline 2.9 (senza i campi R2 e L2, mai letti) e coerenza interna.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * La baseline 2.9 è immutabile: se PRE/TIP cambiano di proposito, questo test va aggiornato insieme al Changelog.
  */
@@ -10,27 +10,27 @@ import {PRE, TIP} from '../../src/data/presets.js';
 
 const rd = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-test('PRE/TIP identici a quelli della baseline 2.9', () => {
+test('PRE/TIP identici a quelli della baseline 2.9 (PRE senza i campi R2 e L2)', () => {
   const src = rd('../baseline/Esploratore_di_Polinomi-2.9.html');
   const tip = /^const TIP=(\[.*\]);\s*$/m.exec(src), pre = /^const PRE=(\[.*\]);\s*$/m.exec(src);
   assert.ok(tip && pre, 'PRE/TIP non trovati nella baseline 2.9');
   const base = new Function(`const TIP=${tip[1]};const PRE=${pre[1]};return {TIP,PRE}`)();
   assert.deepEqual(TIP, base.TIP);
-  assert.deepEqual(PRE, base.PRE);
+  assert.deepEqual(PRE, base.PRE.map(([label, v, , , rt]) => [label, v, rt]));
 });
 
 test('struttura: quattro preset con etichetta, suggerimento, cinque coefficienti e radici', () => {
   assert.equal(PRE.length, 4); assert.equal(TIP.length, PRE.length);
-  PRE.forEach(([label, v, R2, L2, rt], i) => {
+  PRE.forEach(([label, v, rt, ...extra], i) => {
+    assert.equal(extra.length, 0, label);
     assert.equal(typeof label, 'string'); assert.equal(typeof TIP[i], 'string'); assert.ok(TIP[i].length > 0);
     assert.equal(v.length, 5); assert.ok(v.every(Number.isFinite));
-    assert.ok(Number.isFinite(R2) && Number.isFinite(L2));
     assert.ok(rt.every(([a, m]) => a.length === 2 && a.every(Number.isFinite) && Number.isInteger(m) && m >= 1));
   });
 });
 
 test('coerenza: ogni radice annulla il polinomio e la somma delle molteplicità è il grado', () => {
-  PRE.forEach(([label, v, , , rt]) => {                 // v = [c4, c3, c2, c1, c0]
+  PRE.forEach(([label, v, rt]) => {                 // v = [c4, c3, c2, c1, c0]
     const deg = 4 - v.findIndex(c => c !== 0);
     assert.equal(rt.reduce((s, [, m]) => s + m, 0), deg, label);
     for (const [[re, im]] of rt) {

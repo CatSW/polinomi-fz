@@ -667,7 +667,7 @@ Raccolta dei difetti emersi durante la conversione, anche preesistenti nella 2.9
 - Changelog 3.0: voce in «Corretto». Governance: eccezione agli invarianti per i difetti 2.9 e riga sul riferimento dei link con `graphics`.
 - Dimensione: panel.js 18,8 KB, nessun debito.
 - Verifica: check_deps OK; unit <N> su <N>; golden OK; e2e OK  ← compilare dai numeri di ToLlm.txt.
-<next_task>
+
 - **T5.2c** (corrente, R1): incoerenze minori, vedi sotto. File da richiedere: `src/editor/editor.js`, `src/persist/persist.js`, `src/core/poly-math.js`, `src/data/presets.js`, `tests/unit/presets.test.mjs`, `tests/unit/poly.test.mjs`, `tests/unit/persist.test.mjs`, `Documentation/Changelog.md`.
 
 #### Incoerenze minori (T4.3, nessun errore di calcolo)
@@ -689,8 +689,8 @@ Raccolta dei difetti emersi durante la conversione, anche preesistenti nella 2.9
 - tests/unit/poly.test.mjs
 - tests/unit/persist.test.mjs
 - Documentation/Changelog.md
-</next_task>
+
 ### M42 - END OF PLAN
-
+<next_task>
 #### T42.1 Guru Meditation
-
+</next_task>

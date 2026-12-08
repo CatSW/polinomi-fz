@@ -6,7 +6,7 @@
  * @emits / @listens: nessuno  @provides / @uses: nessuno
  * Import: nessuno
  * Id DOM posseduti: nessuno
- * Export: F(Kr,Ki,x,y)->[re,im,dre,dim], cmul, sortR, effDeg, coList, rtsC, expandPages, scalarMult, flatten, groupRoots
+ * Export: F(Kr,Ki,x,y)->[re,im,dre,dim], cmul, sortR, effDeg, coList, rtsC, expandPages, scalarMult, flatten, groupRoots, leadOf, zeroA
  */
 const TAU=Math.PI*2;
 /* valuta f e f' in z=x+iy con coefficienti Kr (reali) e Ki (immaginari), indice = potenza di z */
@@ -14,6 +14,8 @@ export const F=(K,KJ,x,y)=>{let fr=K[8],fi=KJ[8],dr=0,di=0;for(let k=7;k>=0;k--)
 export const cmul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
 export const sortR=a=>a.sort((p,q)=>p[0]-q[0]||q[1]-p[1]);
 export const effDeg=(Kr,Ki)=>{for(let k=8;k>=1;k--)if(Math.hypot(Kr[k],Ki[k])>=1e-12)return k;return 0};
+export const leadOf=(Kr,Ki)=>{const n=effDeg(Kr,Ki);return[Kr[n],Ki[n]]};
+export const zeroA=A=>!A[0]&&!A[1];
 export const coList=(Kr,Ki)=>{const n=effDeg(Kr,Ki),a=[];for(let k=n;k>=0;k--)a.push([Kr[k],Ki[k]]);return a};
 export function rtsC(co){const n=co.length-1;if(n<1)return[];const real=co.every(c=>c[1]===0),lr=co[0][0],li=co[0][1],ld=lr*lr+li*li,
  b=co.map(c=>[(c[0]*lr+c[1]*li)/ld,(c[1]*lr-c[0]*li)/ld]),r0=.6*(1+Math.max(...b.slice(1).map(c=>Math.hypot(c[0],c[1]))));
