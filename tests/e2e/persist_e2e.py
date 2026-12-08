@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
-# persist_e2e.py 1.2.0 — parità della persistenza (T4.3, T4.5) tra app modulare e baseline 2.9.
+# persist_e2e.py 1.3.0 — parità della persistenza (T4.3, T4.5, T5.2b) tra app modulare e baseline 2.9.
 # T5.1f: APPV = 3.0. Il numero di versione è neutralizzato nei confronti (messaggi, link, export); i casi «versione-*» confrontano l'app modulare con la baseline su un file equivalente (BASE_VERSION).
 # Per ogni link #v=: messaggio di caricamento (lkmsg), link «Condividi» a pannello chiuso ed export JSON
 # a pannello aperto devono essere identici tra baseline e app modulare. Nessun valore assunto a priori.
+# T5.2b: nei link con «graphics» i gestori di qualità ricevono i valori all'avvio (nella baseline 2.9 no: difetto). Per quei casi il riferimento è la baseline con gli stessi controlli azionati a mano dopo l'avvio; in più gfx_hash_check verifica state.s3.gfx e che il 3D cambi.
 # T4.5: i casi «ord-*» sono sensibili all'ORDINE di applicazione delle fette di vista (Newton/R/quota/piano/sezione): se le fasi si scambiano, l'export differisce.
-import base64, http.server, json, re, socketserver, sys, threading
+import base64, hashlib, http.server, json, re, socketserver, sys, threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -78,10 +79,32 @@ def serve():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, srv.server_address[1]
 
-def snap(ctx, url, tag):
+GFX_KEYS = ('smooth', 'upperLight', 'lowerLight', 'softboxUpper', 'softboxLower', 'lightMarkers')
+GFX_DRIVE = """gr => {
+  const ev = (id, t) => document.getElementById(id).dispatchEvent(new Event(t, {bubbles: true}));
+  const ck = (id, v) => { if (v === undefined) return; document.getElementById(id).checked = !!v; ev(id, 'change'); };
+  const sl = (id, v) => { document.getElementById(id).value = v; ev(id, 'input'); };
+  ck('p-sm', gr.smooth); ck('p-lu', gr.upperLight); ck('p-ld', gr.lowerLight); ck('p-bu', gr.softboxUpper); ck('p-bd', gr.softboxLower); ck('p-lm', gr.lightMarkers);
+  if (gr.intensity) for (const [k, id] of [['spotUpper', 'p-lu-i'], ['softboxUpper', 'p-bu-i'], ['spotLower', 'p-ld-i'], ['softboxLower', 'p-bd-i']]) if (gr.intensity[k] !== undefined) sl(id, gr.intensity[k]);
+  if (gr.material) { document.getElementById('p-mt').value = gr.material; ev('p-mt', 'change'); }
+}"""
+
+def gfx_of(cfg):
+    """Grafica attesa da un caso (come la normalizza la vista): None se il caso non ne ha."""
+    v = cfg.get('view') if isinstance(cfg, dict) else None
+    g = v.get('graphics') if isinstance(v, dict) else None
+    if not isinstance(g, dict): return None
+    q = {k: g[k] for k in GFX_KEYS if isinstance(g.get(k), bool)}
+    if 'smooth' not in q and isinstance(g.get('superSaiyan'), bool): q['smooth'] = g['superSaiyan']
+    if isinstance(g.get('intensity'), dict): q['intensity'] = {k: x for k, x in g['intensity'].items() if isinstance(x, (int, float)) and not isinstance(x, bool)}
+    if g.get('material') in ('matte', 'gloss', 'wireframe'): q['material'] = g['material']
+    return q or None
+
+def snap(ctx, url, tag, gfx=None):
     p = ctx.new_page(); errs = []
     p.on('pageerror', lambda e: errs.append(str(e)))
     p.goto(url); p.wait_for_function("document.getElementById('shr')!==null"); p.wait_for_timeout(1500)
+    if gfx: p.evaluate(GFX_DRIVE, gfx); p.wait_for_timeout(400)      # baseline: controlli azionati a mano (i gestori esistono dopo l'avvio)
     out = {'load_msg': p.evaluate("(()=>{const e=document.getElementById('lkmsg');return e&&!e.hidden?[e.textContent,e.className]:null})()")}
     p.click('#shr'); p.wait_for_timeout(400)
     out['share_msg'] = p.evaluate("(()=>{const e=document.getElementById('lkmsg');return e&&!e.hidden?e.textContent:null})()")
@@ -96,6 +119,27 @@ def snap(ctx, url, tag):
     out['errors'] = errs
     p.close(); return out
 
+def gfx_hash_check(ctx, base):
+    """T5.2b: con «graphics» nel link, state.s3.gfx segue il link e il 3D cambia rispetto al link senza grafica (riferimento misurato, nessun valore assunto)."""
+    def load(hash_):
+        p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
+        p.goto(base + APP + hash_); p.wait_for_function("document.getElementById('shr')!==null"); p.wait_for_timeout(1500)
+        gfx = p.evaluate("async () => { const m = await import('/src/core/state.js'); return JSON.parse(JSON.stringify(m.state.s3.gfx)); }")
+        nogl = p.evaluate("document.getElementById('w3').classList.contains('nogl3d')")
+        shot = hashlib.sha256(p.locator('#surf').screenshot()).hexdigest()
+        p.close(); return gfx, nogl, shot, errs
+    f = {'coeffs': [[-1, 0], [0, 0], [1, 0]]}
+    ref, nogl0, shot0, e0 = load('#v=' + b64u({'app': 'polinomi-fz', 'version': '2.9', 'f': f}))
+    got, nogl1, shot1, e1 = load('#v=' + b64u({'app': 'polinomi-fz', 'version': '2.9', 'f': f, 'view': {'graphics': {'smooth': True, 'upperLight': True, 'intensity': {'spotUpper': 50}, 'material': 'gloss'}}}))
+    exp = dict(ref, SMO=True, LU=True, IU=50, MAT=1)
+    diffs = []
+    if got != exp: diffs.append('gfx')
+    if e0 or e1: diffs.append('pageerror')
+    if not (nogl0 or nogl1) and shot0 == shot1: diffs.append('3d-invariato')
+    print(('OK   ' if not diffs else 'FAIL ') + 'graphics-nel-link: state.s3.gfx e 3D' + (' (WebGL assente: 3D non verificato)' if nogl0 or nogl1 else ''), '' if not diffs else diffs)
+    if diffs: print('   atteso:', exp); print('   ottenuto:', got); print('   errori:', e0 + e1)
+    return ['graphics-nel-link'] if diffs else []
+
 def main():
     from playwright.sync_api import sync_playwright
     srv, port = serve(); base = f'http://127.0.0.1:{port}/'
@@ -107,15 +151,17 @@ def main():
             tok = '@@@non-base64@@@' if cfg is None else b64u(cfg)
             h = '#v=' + tok
             hb = '#v=' + b64u(dict(cfg, version=BASE_VERSION[name])) if name in BASE_VERSION else h
-            a = norm(snap(ctx, base + BASE + hb, 'base')); b = norm(snap(ctx, base + APP + h, 'app'))
+            gfx = gfx_of(cfg)
+            a = norm(snap(ctx, base + BASE + hb, 'base', gfx)); b = norm(snap(ctx, base + APP + h, 'app'))
             diffs = [k for k in a if a[k] != b[k]]
             if a['errors'] or b['errors']: diffs.append('pageerror')
             if not any(a[k] for k in ('share_tok', 'export_clip')) : diffs.append('baseline-senza-clipboard')
-            print(('OK   ' if not diffs else 'FAIL ') + name, '' if not diffs else diffs)
+            print(('OK   ' if not diffs else 'FAIL ') + name + (' (baseline con controlli azionati)' if gfx else ''), '' if not diffs else diffs)
             if diffs:
                 fails.append(name)
                 for k in diffs:
                     if k in a: print('   baseline:', k, repr(a[k])[:160]); print('   modulare:', k, repr(b[k])[:160])
+        fails += gfx_hash_check(ctx, base)
         br.close()
     srv.shutdown()
     print('RISULTATO e2e persist:', 'VERDE' if not fails else 'FALLITO (' + ', '.join(fails) + ')')

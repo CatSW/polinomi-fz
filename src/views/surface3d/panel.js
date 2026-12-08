@@ -5,13 +5,14 @@
  *   Dal T5.1c1 contiene anche la scala R (rScale, rSync, setRv, rTog), la quota (setLv), i controlli r, lv, fit, s1 e le copie pl-r/pl-rn/pl-rl del piano, esposti come servizio «panel3d».
  *   Dal T5.1c2 anche i controlli della barra h, dm, hf, up, l, a, an, rc e syncHf (coefficienti non reali); i servizi full, fullLv, rebuild arrivano da host.
  *   Dal T5.1c3 anche pp (fase di colore, s3.pph) con la copia p-pp e syncPp. Resta nel legacy il cablaggio di p-sc e Ctrl+R (condivisi col pannello del piano o globali).
+ *   Dal T5.2b i gestori della qualità grafica (p-sm … p-lm) sono registrati in initPanel, quindi prima di loadHash(): gli eventi sintetici di applyView all'avvio li raggiungono.
  * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/pph/gfx/yoff, pl.probe (via ponte)
  * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
  * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR, syncHf, syncPp}  @uses: shared/dom (ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, syncPl, touchAge, markTouch, costanti)
  * Import: kernel ($, registerPersist, provide), state (state, getAnalysis), shared/dom (ev, sl, ck, sel), surface3d (legacyBridge, transitorio)
  * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), h, hv, dm, hf, up, l, a, an, rc, pp (barra), p-pp, surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
  * Persistenza (T4.5): registra la fetta «view.s3» (chiavi R, level, height, offset, domain, halfPlane, aboveLevel, phasePalette, bands, logHeight, realCurves3D, autoRotate, animate, graphics, camera, center3D); fasi: centro, range, dominio, barra, altezza, grafica, quota.
- * Export: initPanel(host) -> {cenSync, syncWire, initQuality, dragging, takePanDirty}
+ * Export: initPanel(host) -> {cenSync, syncWire, dragging, takePanDirty}
  * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
  */
 import {$, registerPersist, provide} from '../../core/kernel.js';
@@ -151,16 +152,13 @@ export function initPanel(h){
   for(const id of ids){const el=$(id);if(!el)continue;el.disabled=wf||!S3.hasGL()}
   if(wf){if(state.s3.gfx.LMK){state.s3.gfx.LMK=false;const e=$('p-lm');if(e)e.checked=false}}
  }
- /* registrata a parte: nel legacy questi handler nascono dopo loadHash(), quindi gli eventi sintetici di applyView durante l'avvio non li raggiungono (comportamento invariato) */
- function initQuality(){
-  $('p-sm').onchange=e=>{state.s3.gfx.SMO=e.target.checked;drawSurf()};
-  $('p-mt').onchange=e=>{const v=e.target.value;state.s3.gfx.MAT=v==='wireframe2'?3:v==='wireframe'?2:v==='gloss'?1:0;if(state.s3.gfx.MAT===3)S3.resetDens();syncWire();drawSurf()};
-  $('p-lu').onchange=e=>{state.s3.gfx.LU=e.target.checked;drawSurf()};
-  $('p-ld').onchange=e=>{state.s3.gfx.LD=e.target.checked;drawSurf()};
-  $('p-bu').onchange=e=>{state.s3.gfx.SXU=e.target.checked;drawSurf()};
-  $('p-bd').onchange=e=>{state.s3.gfx.SXD=e.target.checked;drawSurf()};
-  for(const[id,f]of[['p-lu-i',v=>state.s3.gfx.IU=v],['p-ld-i',v=>state.s3.gfx.ID=v],['p-bu-i',v=>state.s3.gfx.IBU=v],['p-bd-i',v=>state.s3.gfx.IBD=v]])$(id).oninput=e=>{f(+e.target.value);drawSurf()};
-  $('p-lm').onchange=e=>{state.s3.gfx.LMK=e.target.checked;drawSurf()};
- }
- return{cenSync,syncWire,initQuality,dragging:()=>!!drag,takePanDirty:()=>{const d=panDirty;panDirty=false;return d}};
+ $('p-sm').onchange=e=>{state.s3.gfx.SMO=e.target.checked;drawSurf()};
+ $('p-mt').onchange=e=>{const v=e.target.value;state.s3.gfx.MAT=v==='wireframe2'?3:v==='wireframe'?2:v==='gloss'?1:0;if(state.s3.gfx.MAT===3)S3.resetDens();syncWire();drawSurf()};
+ $('p-lu').onchange=e=>{state.s3.gfx.LU=e.target.checked;drawSurf()};
+ $('p-ld').onchange=e=>{state.s3.gfx.LD=e.target.checked;drawSurf()};
+ $('p-bu').onchange=e=>{state.s3.gfx.SXU=e.target.checked;drawSurf()};
+ $('p-bd').onchange=e=>{state.s3.gfx.SXD=e.target.checked;drawSurf()};
+ for(const[id,f]of[['p-lu-i',v=>state.s3.gfx.IU=v],['p-ld-i',v=>state.s3.gfx.ID=v],['p-bu-i',v=>state.s3.gfx.IBU=v],['p-bd-i',v=>state.s3.gfx.IBD=v]])$(id).oninput=e=>{f(+e.target.value);drawSurf()};
+ $('p-lm').onchange=e=>{state.s3.gfx.LMK=e.target.checked;drawSurf()};
+ return{cenSync,syncWire,dragging:()=>!!drag,takePanDirty:()=>{const d=panDirty;panDirty=false;return d}};
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 1.2 - 2026-11-30
+# Version 1.3 - 2026-12-08
 """Cattura e verifica dei golden dell'Esploratore di polinomi (S0 della 3.0).
 
   capture_golden.py                       cattura dalla baseline 2.9 -> tests/golden/golden-2.9.json
@@ -11,9 +11,10 @@
 
 Sezioni: pure (funzioni pure, solo app con i globali del monolite), json (export/import/link #v=),
 layout (misure a 1400x900 e 390x844 touch), fingerprints (impronte dei tre canvas, legate al browser),
-console (errori e avvisi). Requisiti: pip install playwright pillow; playwright install chromium.
+console (errori e avvisi).
+T5.2b: con l'app modulare, link_load_export si confronta con la grafica attesa dal link (nella baseline 2.9 il link caricato all'avvio ignora «graphics»: difetto corretto), non con la baseline. Requisiti: pip install playwright pillow; playwright install chromium.
 """
-import argparse, base64, io, json, os, platform, re, sys
+import argparse, base64, copy, io, json, os, platform, re, sys
 from pathlib import Path
 
 for _s in (sys.stdout, sys.stderr):
@@ -153,6 +154,22 @@ def norm_json(txt):
     if isinstance(o, dict) and "version" in o:
         o["version"] = "<APPV>"
     return o
+
+
+def expected_link_load(gj):
+    """T5.2b: la baseline 2.9 ignora «graphics» nel link caricato all'avvio (gestori registrati dopo loadHash), quindi il golden ha la grafica predefinita.
+    Atteso dall'app corretta: la grafica dello stato che ha generato il link (import_h1), misurata sulla stessa baseline."""
+    exp = copy.deepcopy(gj["link_load_export"])
+    g = ((gj.get("import_h1") or {}).get("export") or {}).get("view", {}).get("graphics")
+    if g is not None and isinstance(exp, dict) and isinstance(exp.get("view"), dict):
+        exp["view"]["graphics"] = g
+    return exp
+
+
+def key_diff(a, b, p=""):
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [x for k in sorted(set(a) | set(b)) for x in key_diff(a.get(k), b.get(k), f"{p}/{k}")]
+    return [] if a == b else [f"{p}: atteso {json.dumps(a)[:80]} / ottenuto {json.dumps(b)[:80]}"]
 
 
 def unhash(url):
@@ -435,11 +452,16 @@ def main():
     if is_url:      # da http il link condiviso usa l'origine corrente invece di SHARE_BASE: non confrontabile
         cur["json"]["link_prefix"] = gold["json"]["link_prefix"]
         L.append("json/link_prefix: neutralizzato (app servita via http)")
+    if app_name != BASELINE.name:
+        gold["json"]["link_load_export"] = expected_link_load(gold["json"])
+        L.append("json/link_load_export: atteso = grafica dello stato che ha generato il link (T5.2b), ricavato dal golden")
     if cur["pure"] is None:
         L.append("pure: SALTATA (app senza i globali del monolite: la copre tests/unit)")
     else:
         bad += diff_pure(gold["pure"], cur["pure"], TOL["pure_rel"])
     bad += diff_json(gold["json"], cur["json"])
+    if "json/link_load_export" in bad:
+        bad += ["   dettaglio link_load_export " + d for d in key_diff(gold["json"]["link_load_export"], cur["json"]["link_load_export"])]
     ref_layout, ref_fp, ref_console = gold["layout"], gold["fingerprints"], set(gold["console"])
     if gold["meta"]["browser"] != cur["meta"]["browser"] or gold["meta"]["platform"] != cur["meta"]["platform"]:
         L.append(f"layout, impronte, console: browser diverso dal golden ({gold['meta']['browser']} / {cur['meta']['browser']}): riferimento ricatturato dalla baseline 2.9")

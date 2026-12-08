@@ -1,7 +1,7 @@
 ---
 title: SOLUTION_GOVERNANCE - polinomi-fz
 solution: polinomi-fz
-updated: 2026-12-07
+updated: 2026-12-08
 workflow: TDM 1.0
 ---
 # Esploratore di polinomi f(z) - Solution Governance
@@ -25,7 +25,7 @@ workflow: TDM 1.0
 - Changelog: Keep a Changelog, solo il delta nuovo, storico intatto. La 3.0 dichiara «suddivisione interna in moduli, nessuna modifica funzionale».
 
 ## Invarianti (valgono fino alla chiusura del piano)
-- Zero regressioni funzionali e visive: nessuna funzione, UI, testo o ottimizzazione nuova.
+- Zero regressioni funzionali e visive: nessuna funzione, UI, testo o ottimizzazione nuova. Eccezione: i difetti già presenti nella 2.9 corretti in T5.2* (voci «Corretto» del Changelog 3.0); il riferimento è il comportamento atteso, non la baseline.
 - JSON (`app:'polinomi-fz'`, `version`, `f`, `view`) e link `#v=<Base64url>` invariati; i file 2.x si caricano; `version` si confronta solo sul maggiore.
 - `APPV` vale `3.0`.
 - Mobile: criterio `(hover:none) and (pointer:coarse)`. PC 1400×900: canvas 3D/piano/sezione 447/447/449 px (clientWidth).
@@ -41,6 +41,7 @@ workflow: TDM 1.0
 ## Verifica e consegna
 - Baseline immutabile: `tests/baseline/Esploratore_di_Polinomi-2.9.html`. Golden: `tests/golden/golden-2.9.json`. `.gitattributes` li protegge (`-text`): ricatturare senza conversioni di fine riga.
 - Prima di ogni consegna: `python tools/check_deps.py` verde; `node --test "tests/unit/*.test.mjs"` per i moduli puri; `python tools/capture_golden.py --check` verde (richiede `pip install playwright pillow` e `playwright install chromium`; con l'app modulare serve il comando con `--app` qui sotto).
+- Link con `graphics` (difetto 2.9 corretto in T5.2b): `capture_golden.py` (`link_load_export`) e `persist_e2e.py` confrontano con lo stato atteso dal link, non con la baseline; un rosso solo lì indica un errore del test, non della baseline. Golden e baseline restano immutati.
 - Le impronte dei canvas sono legate al browser: con browser diverso dal golden il riferimento si ricattura dalla baseline (automatico).
 - Test in sandbox (server locale + Playwright) prima di consegnare. Script in Python; header standard del progetto in JS e Python.
 - I ZIP di consegna non toccano `.ai-context` salvo richiesta esplicita dell'utente.

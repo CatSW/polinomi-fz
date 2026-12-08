@@ -655,23 +655,40 @@ Raccolta dei difetti emersi durante la conversione, anche preesistenti nella 2.9
 
 #### Sotto-task
 - **T5.2a** (fatto): `ticks()` in `src/text/readout.js`. Causa reale: intervallo più stretto della risoluzione dei valori (passo minore dell'ulp di v, quindi `v+=s` non avanza: ciclo infinito, «Invalid array length»). Gli estremi non finiti davano già `[]` nella formula originale. Fix: guard iniziale non finito/vuoto + uscita al primo passo senza avanzamento (R1). `sc_known_ticks` promosso a `sc_ticks` in `editor_tools_e2e.py`. Se in locale `sc_ticks` fallisce ancora, il chiamante di `ticks()` riceve un intervallo diverso da quello ipotizzato: servono i punti di chiamata (`rg -n "ticks\(" src`).
-<next_task>
+
 - **T5.2b** (corrente, R2): gestori di qualità registrati dopo `loadHash()` (da T3.4). Gli handler di p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm (oggi `initQuality()` in `src/views/surface3d/panel.js`) vengono registrati dopo `loadHash()`. `applyView` li pilota con eventi sintetici (ck/sl), quindi con `graphics` nell'hash all'avvio nessun handler li riceve: i controlli mostrano i valori dell'hash ma `state.s3.gfx` resta di default. Presente nella baseline 2.9.
   - Fix: registrarli prima di `loadHash()` (fondere `initQuality` in `initPanel`, o far sì che `main.js` chiami l'init prima).
   - Test: e2e che carica con `graphics` nell'hash e verifica `state.s3.gfx` e che il 3D cambi.
   - Effetto su T4.3: `tests/e2e/persist_e2e.py` confronta con la baseline; il caso con `graphics` (casi `completo-2.9` e `solo-vista`) dopo il fix non sarà più uguale alla baseline, che continua a esportare `gfx` di default. Aggiornare il test: per quei casi confrontare con il valore atteso (l'hash), non con la baseline.
   - File da richiedere: `src/views/surface3d/panel.js`, `src/main.js`, `src/persist/persist.js`, `tests/e2e/persist_e2e.py`, `tests/unit/panel3d.test.mjs`, `tests/e2e/surface3d_e2e.py`, `Documentation/Changelog.md`.
-- **T5.2c** (R1): incoerenze minori, vedi sotto.
+#### Esito T5.2b
+- Fix: `initQuality` fusa in `initPanel` (`panel.js`); `main.js` non la chiama più. I gestori p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm nascono prima di `loadHash()`: con `graphics` nel link `state.s3.gfx` segue il link.
+- Test: `panel3d.test.mjs` (+2), `persist_e2e.py` 1.3.0 (casi con `graphics`: baseline con i controlli azionati a mano; nuovo `gfx_hash_check`: stato e 3D), `capture_golden.py` 1.3 (`link_load_export` atteso = grafica dello stato che ha generato il link). Casi toccati in persist_e2e: completo-2.9, solo-vista, file-2.3 (il task ne citava due).
+- Changelog 3.0: voce in «Corretto». Governance: eccezione agli invarianti per i difetti 2.9 e riga sul riferimento dei link con `graphics`.
+- Dimensione: panel.js 18,8 KB, nessun debito.
+- Verifica: check_deps OK; unit <N> su <N>; golden OK; e2e OK  ← compilare dai numeri di ToLlm.txt.
+<next_task>
+- **T5.2c** (corrente, R1): incoerenze minori, vedi sotto. File da richiedere: `src/editor/editor.js`, `src/persist/persist.js`, `src/core/poly-math.js`, `src/data/presets.js`, `tests/unit/presets.test.mjs`, `tests/unit/poly.test.mjs`, `tests/unit/persist.test.mjs`, `Documentation/Changelog.md`.
 
 #### Incoerenze minori (T4.3, nessun errore di calcolo)
 - Messaggio «Appunti non disponibili, copia il link: …» di Condividi: **deciso, resta informativo** (classe `ed-msg`, come nella 2.9). Nessuna modifica.
-- I campi 3 e 4 di ogni elemento di `PRE` (`aux` in `data/presets.json`) vengono destrutturati e mai usati dall'editor: dati morti. Eliminarli insieme alla sorgente unica dei preset (T5.1, passo 5) dopo aver controllato che non servano a nulla; verificare prima se T5.1 l'ha già fatto.
-- `leadOf` e `zeroA` sono definite sia in `editor.js` sia in `persist.js` (due righe ciascuna). Una sola definizione in `poly-math.js` (L0) quando si tocca di nuovo l'editor.
+- I campi 3 e 4 di ogni elemento di `PRE` (`aux`) vengono destrutturati e mai usati dall'editor: dati morti. Eliminarli insieme alla sorgente unica dei preset (T5.1, passo 5) dopo aver controllato che non servano a nulla; verificare prima se T5.1 l'ha già fatto.
+- `leadOf` e `zeroA` sono definite sia in `editor.js` sia in `persist.js` (due righe ciascuna). Una sola definizione in `poly-math.js` (L0).
 
 #### Note di processo
-- T4.2 è stato chiuso con `tests/unit/plane.test.mjs` rosso: il test contava tre `use('plane').addOverlay(` in `legacy.js`, che T4.2 aveva spostato in `tools/root-tools.js`. Corretto nel commit di T4.3. Criterio da applicare a ogni task: eseguire tutti gli unit test e riportare l'esito completo (non solo i test del modulo nuovo) prima del commit.
-- I test che leggono il testo di `src/legacy.js` vanno aggiornati in T5.1 quando il file sparisce (T5.1 chiuso: verificare che nessun test lo legga ancora).
-- Intestazione del Changelog 3.0: «Suddivisione interna in moduli, nessuna modifica funzionale.» A chiusura di T5.2 rivedere la frase, perché ora ci sono correzioni (sezione «Corretto»).
+- Criterio per ogni task: eseguire tutti gli unit test e riportare l'esito completo (non solo i test del modulo nuovo) prima del commit.
+- I link con `graphics` si confrontano con lo stato atteso, non con la baseline (golden `link_load_export` e `persist_e2e.py`): vedi governance.
+- **Chiusura di T5.2 (cioè di T5.2c):** rivedere la frase di intestazione del Changelog 3.0 («Suddivisione interna in moduli, nessuna modifica funzionale.»): ora ci sono due correzioni in «Corretto». Aggiornare anche la stessa frase citata nella sezione «Documentation & Changelog Policy» di `SOLUTION_GOVERNANCE.md`.
+
+#### **Extra Startup Files**:
+- src/editor/editor.js
+- src/persist/persist.js
+- src/core/poly-math.js
+- src/data/presets.js
+- tests/unit/presets.test.mjs
+- tests/unit/poly.test.mjs
+- tests/unit/persist.test.mjs
+- Documentation/Changelog.md
 </next_task>
 ### M42 - END OF PLAN
 

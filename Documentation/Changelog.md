@@ -21,6 +21,7 @@ Suddivisione interna in moduli, nessuna modifica funzionale.
 
 ### Corretto
 - Tacche degli assi: con un intervallo molto più stretto della risoluzione dei valori (ad esempio un intervallo di ampiezza 2 attorno a 1e16) il calcolo non terminava e lanciava «Invalid array length», interrompendo il disegno della sezione; in particolare Undo non compariva dopo l'aggiunta di una radice dal piano. Con estremi non finiti o intervallo vuoto non si disegnano tacche. Difetto presente già nella 2.9.
+- Link condivisi con impostazioni di grafica 3D (superficie liscia, luci, materiale): aprendoli, i controlli mostravano i valori del link ma la superficie restava con la grafica predefinita finché non si toccavano i controlli. Ora la vista si apre come salvata. Difetto presente già nella 2.9.
 
 ## [2.9] — 2026-11-29
 

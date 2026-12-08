@@ -148,3 +148,31 @@ test('main.js non assegna più handler ai controlli della barra né definisce sy
   assert.equal(/const hasIm=|function heights\(/.test(s), false);
   assert.equal(/const syncHf=\(\)=>use\('panel3d'\)\.syncHf\(\)/.test(s), true);
 });
+
+test('qualità 3D (T5.2b): i gestori nascono con initPanel e aggiornano state.s3.gfx', () => {
+  for (const id of ['p-sm', 'p-mt', 'p-lu', 'p-ld', 'p-bu', 'p-bd', 'p-lm']) assert.equal(typeof els[id].onchange, 'function', id);
+  for (const id of ['p-lu-i', 'p-ld-i', 'p-bu-i', 'p-bd-i']) assert.equal(typeof els[id].oninput, 'function', id);
+  const sp = {}; for (const k of ['drawSurf', 'resetDens', 'hasGL']) sp[k] = S3[k];
+  S3.drawSurf = () => log.push('drawSurf'); S3.resetDens = () => log.push('resetDens'); S3.hasGL = () => true;
+  try {
+    log.length = 0;
+    els['p-sm'].onchange({target: {checked: true}}); els['p-lu'].onchange({target: {checked: true}}); els['p-ld'].onchange({target: {checked: true}});
+    els['p-bu'].onchange({target: {checked: true}}); els['p-bd'].onchange({target: {checked: true}}); els['p-lm'].onchange({target: {checked: true}});
+    assert.deepEqual([state.s3.gfx.SMO, state.s3.gfx.LU, state.s3.gfx.LD, state.s3.gfx.SXU, state.s3.gfx.SXD, state.s3.gfx.LMK], [true, true, true, true, true, true]);
+    els['p-lu-i'].oninput({target: {value: '50'}}); els['p-ld-i'].oninput({target: {value: '60'}}); els['p-bu-i'].oninput({target: {value: '70'}}); els['p-bd-i'].oninput({target: {value: '80'}});
+    assert.deepEqual([state.s3.gfx.IU, state.s3.gfx.ID, state.s3.gfx.IBU, state.s3.gfx.IBD], [50, 60, 70, 80]);
+    assert.equal(log.length, 10); assert.ok(log.every(x => x === 'drawSurf'));
+    log.length = 0; els['p-mt'].onchange({target: {value: 'gloss'}}); assert.equal(state.s3.gfx.MAT, 1); assert.deepEqual(log, ['drawSurf']);
+    assert.equal(els['p-sm'].disabled, false); assert.equal(state.s3.gfx.LMK, true);
+    log.length = 0; els['p-mt'].onchange({target: {value: 'wireframe2'}}); assert.equal(state.s3.gfx.MAT, 3); assert.deepEqual(log, ['resetDens', 'drawSurf']);
+    assert.equal(els['p-sm'].disabled, true); assert.equal(state.s3.gfx.LMK, false); assert.equal(els['p-lm'].checked, false);
+    els['p-mt'].onchange({target: {value: 'wireframe'}}); assert.equal(state.s3.gfx.MAT, 2);
+    els['p-mt'].onchange({target: {value: 'matte'}}); assert.equal(state.s3.gfx.MAT, 0); assert.equal(els['p-sm'].disabled, false);
+  } finally { Object.assign(S3, sp); }
+});
+
+test('main.js non chiama più initQuality, che non esiste più; initPanel precede loadHash', () => {
+  const m = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8'), p = readFileSync(new URL('../../src/views/surface3d/panel.js', import.meta.url), 'utf8');
+  assert.equal(/initQuality/.test(m), false); assert.equal(/initQuality/.test(p), false);
+  assert.ok(m.indexOf('initPanel({') > 0 && m.indexOf('initPanel({') < m.indexOf("use('persist').loadHash()"));
+});
