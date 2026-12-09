@@ -4,8 +4,8 @@ copyright: © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 author: IK0VCK
 product: polinomi-fz
 type: root-readme
-version: 1.7
-updated: 2026-12-07
+version: 1.8
+updated: 2026-12-09
 ---
 # [Esploratore di polinomi](https://catsw.github.io/polinomi-fz/Esploratore_di_Polinomi.html) <img src="Documentation/CatSW.png" width=30 />
 
@@ -22,6 +22,8 @@ updated: 2026-12-07
 [Recensione Gemini](Documentation/RecensioneGemini4Hydogen.md)
 
 [Esploratore di Frattali](https://catsw.github.io/frattali/fractal-explorer.html)
+
+[IK0VCK - Subspace Polynomial Architect](Documentation/IK0VCK_CatSW.jpg)
 
 [Changelog](Documentation/Changelog.md)
 
