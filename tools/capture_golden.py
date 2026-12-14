@@ -5,6 +5,7 @@
 """Cattura e verifica dei golden dell'Esploratore di polinomi (S0 della 3.0).
 
   capture_golden.py                       cattura dalla baseline 2.9 -> tests/golden/golden-2.9.json
+  capture_golden.py --app URL --golden F  cattura dall'app indicata (es. http://127.0.0.1:8000/Esploratore_di_Polinomi.html) -> F
   capture_golden.py --check [--app FILE|URL]  confronta l'app (default: Esploratore_di_Polinomi.html) col golden;
                                           con URL http(s) (es. python -m http.server) prova la versione modulare
   capture_golden.py --repeat              cattura due volte e misura la ripetibilita' (nessuna scrittura)
@@ -110,7 +111,14 @@ class Sess:
 
     def open_editor(self):
         if not self.editor_open():
-            self.click("#fzo")
+            # #fzo o #toggle-coeffs aprono lo stesso pannello coeffs
+            try:
+                self.click("#fzo")
+            except Exception:
+                self.click("#toggle-coeffs")
+            self.page.wait_for_timeout(400)
+        # attende che i controlli dell'editor siano nel DOM (evita null su #ed-exp)
+        self.page.wait_for_function("()=>document.getElementById('ed-exp')!==null", timeout=3000)
 
     def clip(self):
         try:
@@ -437,7 +445,9 @@ def main():
         report(L)
         return 0 if len(L) and L[-1] == "OK" else 1
     if not a.check:
-        g = capture(BASELINE)
+        # T1.1: con --app il golden si cattura dall'app indicata (URL http per la versione modulare); senza --app, dalla baseline 2.9
+        src = BASELINE if not a.app else (a.app if a.app.startswith(("http://", "https://")) else Path(a.app))
+        g = capture(src)
         Path(a.golden).parent.mkdir(parents=True, exist_ok=True)
         Path(a.golden).write_text(json.dumps(g, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         L += [f"golden scritto: {a.golden}", f"browser: {g['meta']['browser']}", f"console: {g['console'] or 'pulita'}"]
@@ -485,3 +495,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

@@ -18,7 +18,7 @@ import {$, bus, listPersist, provide} from '../core/kernel.js';
 import {cmul, effDeg, expandPages, leadOf, zeroA} from '../core/poly-math.js';
 import {ParseErr, parsePoly, polyText} from '../text/poly-text.js';
 
-export const APPV='3.0';
+export const APPV='3.1';
 const CLIM=1e6;
 /* Vista (T4.5): quattro sotto-fette, una per modulo proprietario dei controlli. Le fasi di set() si alternano tra moduli (R, poi Newton, poi quota…): l'ordine di VIEW_SEQ è quello di applyView della 2.9 e non va cambiato senza un test che ne dimostri l'indifferenza. */
 export const VIEW_SLICES=['view.s3','view.pl','view.sec','view.ui'];
@@ -116,4 +116,3 @@ export function initPersist(H){
   if(!r.ok)bus.emit('ui:message',{text:'Link non valido: '+r.note+'. Mostrata la vista predefinita.',level:'error',area:'link'});else if(r.note)bus.emit('ui:message',{text:'Link caricato'+r.note+'.',level:'info',area:'link'})}
  provide('persist',{exportConfig,applyConfig,share,viewState,applyView,normView:normV,parseCfg:parseC,exportCfg,loadHash});
  return{viewState,applyView,normView:normV,parseCfg:parseC,exportCfg,shareView,share,loadHash,exportConfig,applyConfig}}
-

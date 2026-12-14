@@ -6,7 +6,7 @@
  * @reads: state (poly, s3, pl, sec) e analisi  @writes: valori iniziali di s3 e pl, poly via setPoly, vista del piano (resetView), rotazione automatica del 3D, sec.SECV
  * @emits: nessuno  @listens: view:applied
  * @provides: nessuno  @uses: panel3d, persist, plane, layout, editor
- * Import: editor, root-tools, poly-math, readout, palette, basin-color, surface3d, overlay2d, panel, state, kernel, persist, layout, section, plane
+ * Import: editor, root-tools, poly-math, readout, palette, basin-color, surface3d, overlay2d, panel, state, autorange, kernel, persist, layout, section, plane
  * Id DOM posseduti: dimensioni dei canvas plan, planGL, surf, surfBG, surfGL, rl; controlli gl, vi, fsp, fsr, ed-exp, shr, rfs-pos, p-sc, pl-sc; didascalie figcaption
  * Export: nessuno (script di avvio caricato dall'entry)
  * Test: tests/unit/*.test.mjs (alcuni ne leggono il testo), tests/e2e/*.py
@@ -21,6 +21,7 @@ import {legacyBridge as S3} from './views/surface3d/surface3d.js';
 import {initOverlay2d} from './views/surface3d/overlay2d.js';
 import {initPanel} from './views/surface3d/panel.js';
 import {state,setPoly,getAnalysis} from './core/state.js';
+import {autoR,critMax,autoLevel} from './core/autorange.js';
 import {use,mountView,bus} from './core/kernel.js';
 import {APPV,initPersist} from './persist/persist.js';
 import {initLayout} from './layout/layout.js';
@@ -96,12 +97,13 @@ const ED=initEditor({cP:v=>cP(v),fmt:c=>fmt(c),viewState:()=>use('persist').view
  startPick:own=>RT.startPick(own),pickActive:()=>RT.pickActive(),toolBusy:()=>RT.toolBusy(),dragging:()=>RT.dragging()});
 const{draft,isZeroF,edStatus,draftCfg,fzText}=ED;
 /* ---- Nuova finestra R e quota |f| iniziale alla conferma di una nuova f(z) ---- */
-function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();let m=0;for(const r of getAnalysis().roots)m=Math.max(m,Math.hypot(r[0],r[1]));for(const p of getAnalysis().crit.realExtrema)m=Math.max(m,Math.abs(p.x));
+function autoView(){state.s3.cx3=state.s3.cy3=0;cenSync();const an=getAnalysis();
  const setR=v=>{$('r').value=v;$('r').dispatchEvent(new Event('input',{bubbles:true}))};
- setR(Math.max(.5,Math.min(10,m>0?Math.ceil(m*13)/10:1.6)));
- const cv=getAnalysis().crit.values.length?Math.max(...getAnalysis().crit.values):0;
+ setR(autoR(an));
+ const cv=critMax(an);
  for(let i=0;i<8&&state.s3.R<10&&+$('lv').max<=cv*1.02;i++)setR(Math.min(10,Math.round(state.s3.R*13)/10));   // la quota deve poter stare sopra l’ultimo valore critico
- use('panel3d').setLevel((cv+S3.mmax())/2);full();setOff(calibOff())}
+ const mm=Math.max(.1,S3.mmax());
+ use('panel3d').setLevel(autoLevel(an,mm));full();setOff(calibOff())}
 /* ---- Salvataggio/caricamento JSON e link condivisibili (versione 1.1; superficie 3D WebGL dalla 1.2) ---- */
 $('rdm').textContent='Guida - Ver. '+APPV;
 /* T4.5: persistenza = fette per modulo (editor: «f»; panel, plane, section, layout: «view.*»); ordine di applicazione e codec in persist/persist.js. A vista applicata main.js ridisegna (view:applied). */
@@ -168,7 +170,7 @@ $('curpg').innerHTML=CUR_GH;$('rcg').innerHTML=CUR_GH;$('rcg2').innerHTML=CUR_GH
 function fsPos(){const t=fsDown?'Sposta il pannello dei dati in alto':'Sposta il pannello dei dati in basso',b=$('rfs-pos');$('rfs').classList.toggle('dn',fsDown);b.title=t;b.setAttribute('aria-label',t);b.firstElementChild.style.transform=fsDown?'rotate(180deg)':''}
 $('rfs-pos').onclick=()=>{fsDown=!fsDown;fsPos();SB.fsLay()};fsPos();
 window.addEventListener('resize',()=>setTimeout(eolAll,120));window.addEventListener('orientationchange',()=>setTimeout(eolAll,300));document.addEventListener('fullscreenchange',()=>setTimeout(eolAll,200));
-{const q=window.matchMedia&&matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){PB.clearHover();SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
+{const q=window.matchMedia&&window.matchMedia('(any-hover:hover)');if(q){const hc=()=>{if(!q.matches){PB.clearHover();SB.clearCursor()}chip();SB.rcur()};q.addEventListener?q.addEventListener('change',hc):q.addListener&&q.addListener(hc)}}
 PB.initGL();S3.initSG();if(!S3.hasGL())OV.setGL3(false,S3.glErr());fzText();syncHf();analyze();build();size();capt();setOff(calibOff());use('panel3d').rSync();use('persist').loadHash();
 
 /* ---- 2.1: f(z) cliccabile, pagine del pannello 3D, palette condivisa, Ctrl+R, didascalie compatte ---- */
@@ -184,4 +186,3 @@ document.querySelectorAll('figcaption').forEach(el=>{const k=[...el.childNodes].
 
 /* T4.4 toolbar mobile estratta in layout */
 $('vpre').innerHTML='<b>Ver. '+APPV+'</b> — ';
-

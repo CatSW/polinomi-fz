@@ -11,6 +11,15 @@ updated: 2026-12-08
 
 Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/)
 
+## [3.1] — 2026-12-14
+
+Finestra e quota iniziali del 3D più leggibili per ogni nuova f(z).
+
+### Modificato
+- Quando si apre una nuova f(z) (conferma dall'editor, esempi, file o link senza vista), il raggio R del dominio ha un margine che dipende dal grado: più ampio per i gradi bassi (z² − 1 si apre su R = 2,0), più stretto per i gradi alti (z⁸ − 1 su R = 1,3).
+- La quota |f| iniziale sta sopra tutti i valori critici (1,5 volte fino al grado 2, 1,35 volte oltre): l'insieme |f| = quota è così una sola curva chiusa contenuta nel dominio. Per z² − 1 la quota è 1,5, per z³ − 1 è 1,35.
+- Il numero di versione passa a 3.1. Il formato JSON e i link di condivisione restano invariati: i file delle versioni 2.x e 3.0 si caricano come prima.
+
 ## [3.0] — 2026-12-08
 
 Suddivisione interna in moduli; nessuna modifica funzionale a parte le due correzioni elencate in «Corretto».

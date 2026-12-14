@@ -176,3 +176,11 @@ test('main.js non chiama più initQuality, che non esiste più; initPanel preced
   assert.equal(/initQuality/.test(m), false); assert.equal(/initQuality/.test(p), false);
   assert.ok(m.indexOf('initPanel({') > 0 && m.indexOf('initPanel({') < m.indexOf("use('persist').loadHash()"));
 });
+
+test('autorange v3.1: autoView usa core/autorange (autoR, critMax, autoLevel) e non ha più i calcoli in linea', () => {
+  const m = readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
+  assert.match(m, /function autoView\(\)/);
+  assert.match(m, /import \{autoR,critMax,autoLevel\} from '\.\/core\/autorange\.js'/);
+  assert.match(m, /setR\(autoR\(an\)\)/); assert.match(m, /const cv=critMax\(an\)/); assert.match(m, /setLevel\(autoLevel\(an,mm\)\)/);
+  assert.equal(/\bpad\s*=|targetLv/.test(m), false);
+});
