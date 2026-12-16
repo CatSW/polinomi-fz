@@ -4,32 +4,82 @@
  * Scopo: drawSurf2D(ph) disegna sui canvas #surfBG (ph 'bg': contorno del dominio, assi, scala |f|) e #surf (ph 'fg'; senza ph anche la mesh del ripiego): curve reali, freccia della quota, cammino e sonda di Newton,
  *   sezione viola (via host draw3), cerchi di riferimento (refCirc) e radici. setGL3(on, why) mostra/nasconde la vista 3D accelerata e, senza WebGL2, carica con import() il ripiego fallback2d.js (fillMesh) e ridisegna.
  *   Dal T5.1d è qui (prima: legacy.js). Le fasi bg/fg sono comuni a WebGL2 e Canvas 2D. Stessa fetta di surface3d (importa il suo ponte, come panel.js).
- * @reads: poly.K/KJ, analisi (radici), s3.R/cx3/cy3/lv/lg/half/polar/showR, pl.mode/probe, geometria e camera del ponte surface3d  @writes: nessuna chiave di stato (solo i canvas 2D)
+ *   Dal T1.2 le curve di sezione hanno Re f (tratteggio rosso) e Im f (puntinato verde) indipendenti e cumulabili (s3.re3, s3.im3), e il fascio di sezioni parallele (s3.pbm, s3.pbn, passo Δ=R/(N+1)):
+ *   con la sezione sull'asse reale (d=0, θ=0°) Re f sui ±N piani paralleli alla sezione (rosso) e Im f sui piani paralleli all'asse immaginario (verde); con un'altra sezione solo i piani paralleli ad essa: Re f marrone e Im f grigio, con alone bianco.
+ *   Con s3.hid=true le parti di curva coperte dalla superficie non si disegnano (z-buffer CPU a bassa risoluzione sui quadrilateri della mesh); s3.showSurf=false salta la mesh del ripiego Canvas 2D.
+ * @reads: poly.K/KJ/version, analisi (radici), s3.R/cx3/cy3/lv/lg/half/polar/showR/re3/im3/pbm/pbn/hid/showSurf, pl.mode/probe, geometria e camera del ponte surface3d  @writes: nessuna chiave di stato (solo i canvas 2D)
  * @emits: nessuno  @listens: nessuno
- * @provides: nessuno  @uses: section (curve3D); host transitorio dal legacy (pre, draw3, getPath, isDot, css, dpr, syncWire), tolto in T5.1e
- * Import: kernel ($, use), state (state, getAnalysis), readout (tf, ticks), newton (modF), surface3d (legacyBridge)
+ * @provides: nessuno  @uses: section (curve3D, plane); host transitorio dal legacy (pre, draw3, getPath, isDot, css, dpr, syncWire), tolto in T5.1e
+ * Import: kernel ($, use), state (state, getAnalysis), poly-math (F), readout (tf, ticks), newton (modF), surface3d (legacyBridge, beamN, beamStep, beamChord)
  * Id DOM posseduti: nessuno (disegna sui canvas surf e surfBG; setGL3 tocca w3, cap3g e i controlli p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm, di panel.js)
- * Export: initOverlay2d(host) -> {drawSurf2D, setGL3}
+ *   Sugli assi del piano (fondo) una piccola punta indica il verso positivo: cono su Re, freccia aperta piatta su Im.
+ * Export: initOverlay2d(host) -> {drawSurf2D, setGL3}; rasterDepth (z-buffer CPU a bassa risoluzione per nascondere le curve coperte)
  * Test: tests/unit/overlay2d.test.mjs, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
  */
 import {$, use} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
+import {F as evalF} from '../../core/poly-math.js';
 import {tf, ticks} from '../../text/readout.js';
 import {modF} from '../../text/newton.js';
-import {legacyBridge as S3} from './surface3d.js';
+import {legacyBridge as S3, beamN, beamStep, beamChord} from './surface3d.js';
 
-const TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6';
+const TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c',BRN='#8b4513',GRY='#808080',HALO='rgba(255,255,255,.75)';
 const GLIDS=['p-sm','p-mt','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'];
 
+/* inviluppo convesso (catena monotona) di punti [x,y]: sagoma dei solidi proiettati */
+function hull2(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),L=[],U=[];
+ for(const p of P){while(L.length>1&&cr(L[L.length-2],L[L.length-1],p)<=0)L.pop();L.push(p)}
+ for(let i=P.length-1;i>=0;i--){const p=P[i];while(U.length>1&&cr(U[U.length-2],U[U.length-1],p)<=0)U.pop();U.push(p)}
+ L.pop();U.pop();return L.concat(U)}
+/* z-buffer a bassa risoluzione: vx, vy (pixel del buffer) e vd (profondità) per vertice, tri = terne di indici; restituisce Float32Array W×H con la profondità minima (Infinity dove non c'è superficie). Serve a nascondere le curve coperte dalla superficie. */
+export function rasterDepth(W,H,vx,vy,vd,tri){const z=new Float32Array(W*H).fill(Infinity);
+ for(let t=0;t<tri.length;t+=3){const i=tri[t],j=tri[t+1],k=tri[t+2],x0=vx[i],y0=vy[i],x1=vx[j],y1=vy[j],x2=vx[k],y2=vy[k],den=(y1-y2)*(x0-x2)+(x2-x1)*(y0-y2);if(!den)continue;
+  const xa=Math.max(0,Math.floor(Math.min(x0,x1,x2))),xb=Math.min(W-1,Math.ceil(Math.max(x0,x1,x2))),ya=Math.max(0,Math.floor(Math.min(y0,y1,y2))),yb=Math.min(H-1,Math.ceil(Math.max(y0,y1,y2)));
+  for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++){const px=x+.5,py=y+.5,a=((y1-y2)*(px-x2)+(x2-x1)*(py-y2))/den,b=((y2-y0)*(px-x2)+(x0-x2)*(py-y2))/den,c=1-a-b;if(a<-1e-3||b<-1e-3||c<-1e-3)continue;const d=a*vd[i]+b*vd[j]+c*vd[k];if(d<z[y*W+x])z[y*W+x]=d}}
+ return z}
 export function initOverlay2d(h){
 const sf=$('surf').getContext('2d'),bg=$('surfBG').getContext('2d');let sg=sf,FB=null,fbP=null;
 const proj=(...a)=>S3.proj(...a),hm=m=>S3.hm(m),css=v=>h.css(v),mod=(x,y)=>modF(state.poly.K,state.poly.KJ,x,y);
 const mxA=(a,m=1e-9)=>{for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m};
+/* T1.2: altezza di un campione di curva: 'm' = |f|, 'r' = Re f e 'i' = Im f con segno (stessa scala logaritmica/lineare della superficie) */
+const hq=(kd,x)=>{if(kd==='m')return hm(Math.hypot(x.re,x.im));const v=kd==='r'?x.re:x.im;return(v<0?-1:1)*hm(Math.abs(v))};
+/* verso positivo degli assi (T1.2), stesso colore degli assi e piccoli: cono sulla punta dell'asse Re (solido 3D con la base in ombra), freccia aperta piatta sul piano di Gauss sulla punta dell'asse Im */
+const coneRe=(Ya,u,xOff,col,ink)=>{const N=14,rb=.028,base=[];for(let k=0;k<N;k++){const t=TAU*k/N;base.push(proj(1,Ya+rb*Math.cos(t),rb*Math.sin(t),xOff))}
+ const tip=proj(1.09,Ya,0,xOff);sg.save();sg.fillStyle=col;sg.beginPath();hull2([tip,...base]).forEach((p,i)=>i?sg.lineTo(p[0],p[1]):sg.moveTo(p[0],p[1]));sg.closePath();sg.fill();
+ sg.globalAlpha=.35;sg.fillStyle=ink;sg.beginPath();base.forEach((p,i)=>i?sg.lineTo(p[0],p[1]):sg.moveTo(p[0],p[1]));sg.closePath();sg.fill();sg.restore()};
+const arrowIm=(Xa,u,xOff,col)=>{const w=.035,S=proj(Xa,1,0,xOff),A=proj(Xa-w,1,0,xOff),B=proj(Xa,1.07,0,xOff),C=proj(Xa+w,1,0,xOff);
+ sg.save();sg.strokeStyle=col;sg.lineWidth=1.6*u;sg.lineJoin='round';sg.lineCap='round';sg.beginPath();sg.moveTo(S[0],S[1]);sg.lineTo(B[0],B[1]);sg.moveTo(A[0],A[1]);sg.lineTo(B[0],B[1]);sg.lineTo(C[0],C[1]);sg.stroke();sg.restore()};
+/* depth test (s3.hid): z-buffer CPU dei quadrilateri della mesh, ricalcolato solo se cambiano camera o geometria; un campione è coperto se la superficie lo precede di più di una tolleranza (maggiore per |f|, che giace sulla superficie) */
+let OCC=null,ZB=null;
+function occBuild(xOff){if(!state.s3.hid||state.s3.showSurf===false||!S3.hasMesh())return null;const g=S3.geo(),cm=S3.cam();if(!g.QD||!g.QD.length||!g.XN||!g.HT)return null;
+ const sc=g.QD.length>40000?.33:.5,W=Math.max(1,Math.ceil(cm.CW*sc)),Hh=Math.max(1,Math.ceil(cm.CH*sc)),gh=state.s3.upm==='gh',nums=[cm.CW,cm.CH,cm.cyw,cm.syw,cm.cpt,cm.spt,cm.SS,xOff,state.s3.yoff,state.s3.lv,state.s3.upm,sc];
+ if(ZB&&ZB.HT===g.HT&&ZB.QD===g.QD&&ZB.nums.every((v,i)=>v===nums[i]))return ZB;
+ const n=g.XN.length,vx=new Float32Array(n),vy=new Float32Array(n),vd=new Float32Array(n),tri=[];
+ for(let k=0;k<n;k++){const s=proj(g.XN[k],g.YN[k],g.HT[k],xOff);vx[k]=s[0]*sc;vy[k]=s[1]*sc;vd[k]=s[2]}
+ for(const q of g.QD){const Q=q.P;if(gh&&Q.every(i=>g.MV[i]>state.s3.lv))continue;for(let t=1;t<Q.length-1;t++)tri.push(Q[0],Q[t],Q[t+1])}
+ ZB={HT:g.HT,QD:g.QD,nums,sc,W,H:Hh,z:rasterDepth(W,Hh,vx,vy,vd,tri)};return ZB}
+const covered=(s,e)=>{if(!OCC)return false;const x=(s[0]*OCC.sc)|0,y=(s[1]*OCC.sc)|0;return x>=0&&y>=0&&x<OCC.W&&y<OCC.H&&OCC.z[y*OCC.W+x]<s[2]-e};
+const strokeCurve=(P,kd,col,dash,w,u,xOff)=>{sg.beginPath();sg.setLineDash(dash);let pen=false;const e=kd==='m'?.07:.045;for(let k=0;k<P.length;k++){const x=P[k],s=proj((x.x-state.s3.cx3)/state.s3.R,(x.y-state.s3.cy3)/state.s3.R,hq(kd,x),xOff);if(covered(s,e)){pen=false;continue}pen?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1]);pen=true}sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
+/* fascio di sezioni parallele: due famiglie di piani verticali. A: paralleli alla sezione corrente (d_k = d + k·Δ, k≠0; il piano k=0 è la sezione principale). B: perpendicolari alla sezione, cioè paralleli alla sezione del piano immaginario (t_k = k·Δ, k da −N a N; il piano k=0 passa per t=0).
+   Campioni ricalcolati solo se cambiano f(z), finestra, sezione o N (le altezze si calcolano al disegno). */
+let BC=null;
+function beamData(pl,N){const key=[state.poly.version,state.s3.R,state.s3.cx3,state.s3.cy3,state.s3.polar,state.s3.half,pl.u[0],pl.u[1],pl.d,N].join('|');if(BC&&BC.key===key)return BC.v;
+ const st=beamStep(state.s3.R,N),c=pl.u[0],s=pl.u[1],K=state.poly.K,KJ=state.poly.KJ,A=[],B=[];
+ const line=(cc,ss,d,out)=>{const ch=beamChord(cc,ss,d,state.s3.cx3,state.s3.cy3,state.s3.R,state.s3.polar,state.s3.half);if(!ch)return;
+  const P=[];for(let j=0;j<=160;j++){const t=ch[0]+(ch[1]-ch[0])*j/160,x=t*cc-d*ss,y=t*ss+d*cc,f=evalF(K,KJ,x,y);P.push({x,y,re:f[0],im:f[1]})}out.push(P)};
+ for(let k=-N;k<=N;k++){if(k)line(c,s,pl.d+k*st,A);line(-s,c,-k*st,B)}
+ BC={key,v:{A,B}};return BC.v}
+/* con la sezione sull'asse reale (d=0, θ=0°): Re f rosso tratteggiato sulla famiglia A, Im f verde puntinato sulla famiglia B. Con un'altra sezione: solo la famiglia A, Re f marrone tratteggiato e Im f grigio puntinato, con alone bianco. */
+function drawBeam(u,xOff){if(!state.s3.pbm)return;const re=state.s3.re3!==false,im=!!state.s3.im3;if(!re&&!im)return;
+ const pl=use('section').plane(),rot=!(pl.d===0&&pl.thetaDeg%360===0),V=beamData(pl,beamN(state.s3.pbn)),dR=[6*u,5*u],dI=[.1*u,6*u],jb=[];
+ if(rot){if(re)jb.push([V.A,'r',BRN,dR,1.5]);if(im)jb.push([V.A,'i',GRY,dI,2])}
+ else{if(re)jb.push([V.A,'r',CRED,dR,1.5]);if(im)jb.push([V.B,'i',CGRN,dI,2])}
+ for(const[fam,kd,col,dash,wd]of jb)for(const P of fam){if(rot)strokeCurve(P,kd,HALO,dash,wd+2.4,u,xOff);strokeCurve(P,kd,col,dash,wd,u,xOff)}}
 function drawSurf2D(ph){h.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH}=S3.cam(),{HT,BD,mmax}=S3.geo();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=h.dpr(),zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
  const ln=(P,Q,col,w,dash)=>{const a=proj(...P,xOff),b=proj(...Q,xOff);sg.beginPath();sg.setLineDash(dash||[]);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1]);sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
  const tx=(P,s,col,al)=>{const a=proj(...P,xOff);sg.fillStyle=col;sg.textAlign=al||'center';sg.fillText(s,a[0],a[1])};
  if(ph!=='fg'){sg.beginPath();BD.forEach((p,k)=>{const s=proj(p[0],p[1],0,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.closePath();sg.strokeStyle=mut;sg.lineWidth=u;sg.stroke();
- {const Ya=-state.s3.cy3/state.s3.R,Xa=-state.s3.cx3/state.s3.R;if(Math.abs(Ya)<=1){ln([-1,Ya,0],[1,Ya,0],mut,1,[4*u,4*u]);tx([1.14,Ya,0],'Re(z)',ink)}if(Math.abs(Xa)<=1){ln([Xa,state.s3.half?0:-1,0],[Xa,1,0],mut,1,[4*u,4*u]);tx([Xa,1.12,0],'Im(z)',ink)}}
+ {const Ya=-state.s3.cy3/state.s3.R,Xa=-state.s3.cx3/state.s3.R;if(Math.abs(Ya)<=1){ln([-1,Ya,0],[1,Ya,0],mut,1,[4*u,4*u]);coneRe(Ya,u,xOff,mut,ink);tx([1.22,Ya,0],'Re(z)',ink)}if(Math.abs(Xa)<=1){ln([Xa,state.s3.half?0:-1,0],[Xa,1,0],mut,1,[4*u,4*u]);arrowIm(Xa,u,xOff,mut);tx([Xa,1.2,0],'Im(z)',ink)}}
  if(state.s3.cx3||state.s3.cy3){sg.save();sg.font=`${12*u}px system-ui`;sg.textAlign='right';sg.textBaseline='bottom';sg.fillStyle=mut;sg.fillText('Centro '+tfc(state.s3.cx3,state.s3.cy3),CW-10*u,CH-8*u);sg.restore()}
  {const XA=-1.18,top=mxA(HT,-Infinity),hl=(P,s,col,al)=>{const a=proj(...P,xOff);sg.lineWidth=3.5*u;sg.strokeStyle=css('--card');sg.textAlign=al;sg.strokeText(s,a[0],a[1]);sg.fillStyle=col;sg.fillText(s,a[0],a[1])};let fmn=0;if(state.s3.showR)for(const q of cv.pts)if(q.k>=0&&q.k%2===0)fmn=Math.min(fmn,q.re);
   const cand=state.s3.lg?Array.from({length:30},(_,k)=>[1,2,5][k%3]*10**(Math.floor(k/3)-1)).filter(v=>hm(v)<=top):ticks(0,mmax).filter(v=>v>0&&hm(v)<=top+1e-9),tk=[[0,0]],ng=[];let last=0;
@@ -37,8 +87,10 @@ function drawSurf2D(ph){h.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH
   const lo=ng.length?ng[ng.length-1][1]:0;ln([XA,0,lo],[XA,0,top],mut,1);for(const[v,h]of[...ng,...tk]){ln([XA,0,h],[XA-.04,0,h],mut,1);hl([XA-.07,0,h],tf(v),v===0?ink:mut,'right')}hl([XA,0,top+.09],'|f(z)|',ink,'center')}
  }
  if(ph==='bg'){sg=sf;return}
- if(!ph&&FB)FB.fillMesh(sg,u,xOff,S3);
- if(state.s3.showR&&tm>0)for(let[sgn,col,dash,wd]of[[0,CBLUE,[],2.6],[1,CRED,[6*u,5*u],2.4]]){sg.beginPath();sg.setLineDash(dash);for(let k=0;k<XS.length;k++){const x=XS[k],f=[x.re,x.im],pp=[x.x,x.y],v=f[0],h=sgn?(v<0?-1:1)*hm(Math.abs(v)):hm(Math.hypot(f[0],f[1])),s=proj((pp[0]-state.s3.cx3)/state.s3.R,(pp[1]-state.s3.cy3)/state.s3.R,h,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])}sg.strokeStyle=col;sg.lineWidth=wd*u;sg.stroke();sg.setLineDash([])}
+ if(!ph&&FB&&state.s3.showSurf!==false)FB.fillMesh(sg,u,xOff,S3);
+ OCC=occBuild(xOff);
+ drawBeam(u,xOff);
+ if(state.s3.showR&&tm>0)for(const[kd,col,dash,wd]of[['m',CBLUE,[],2.6],...(state.s3.re3!==false?[['r',CRED,[6*u,5*u],2.4]]:[]),...(state.s3.im3?[['i',CGRN,[.1*u,6*u],2.6]]:[])])strokeCurve(XS,kd,col,dash,wd,u,xOff);
  {const XA=-1.18,a=proj(XA+.015,0,zc,xOff),t=proj(XA+.10,0,zc,xOff),sd=t[0]>=a[0]?1:-1,lb=state.s3.lv.toFixed(2),dx=a[0]-t[0],dy=a[1]-t[1],Ln=Math.hypot(dx,dy)||1,ux=dx/Ln,uy=dy/Ln,hd=6*u;
   sg.beginPath();sg.moveTo(t[0],t[1]);sg.lineTo(a[0],a[1]);sg.strokeStyle=ink;sg.lineWidth=1.5*u;sg.stroke();
   sg.beginPath();sg.moveTo(a[0],a[1]);sg.lineTo(a[0]-ux*hd-uy*hd*.5,a[1]-uy*hd+ux*hd*.5);sg.lineTo(a[0]-ux*hd+uy*hd*.5,a[1]-uy*hd-ux*hd*.5);sg.closePath();sg.fillStyle=ink;sg.fill();

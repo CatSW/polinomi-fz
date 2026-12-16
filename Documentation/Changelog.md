@@ -11,6 +11,21 @@ updated: 2026-12-08
 
 Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/)
 
+## [3.2] — 2026-12-15
+
+Sezioni nel 3D: Re f e Im f cumulabili, fascio di sezioni parallele, visibilità di superficie e piano di quota, linee coperte nascoste e pannello dei controlli su quattro schede.
+
+### Aggiunto
+- Vista 3D: Re f(z) e Im f(z) si attivano separatamente o insieme, con lo stesso stile della vista sezione (Re f tratteggio rosso, Im f puntinato verde). Im f si aggiunge alle curve |f| e Re f già disegnate lungo la sezione.
+- Fascio di sezioni parallele: ±N piani (N da 5 a 40 con slider, predefinito 15) con passo Δ = R/(N+1), ricalcolato al variare del range R. Con la sezione sull'asse reale, Re f è disegnata sui piani paralleli alla sezione (rosso tratteggiato) e Im f sui piani paralleli all'asse immaginario (verde puntinato, compreso il piano per t = 0). Con una sezione diversa dall'asse reale compaiono solo i piani paralleli alla sezione scelta: Re f in marrone tratteggiato, Im f in grigio puntinato.
+- Scheda Sezioni: «Superficie |f|» e «Piano di quota |f|» (con il suo bordo e la curva di livello) si spengono separatamente, per vedere solo le curve.
+- «Nascondi linee coperte»: le parti di curva (sezione e fascio) che stanno dietro la superficie non vengono disegnate (prova di profondità).
+
+### Modificato
+- Il pannello Controlli Vista 3D è organizzato in quattro schede: Vista, Sup., Sezioni, Render. (il nome esteso compare nel suggerimento al passaggio del mouse). I controlli esistenti hanno solo cambiato scheda; «Sezione di intersezione» e «Curve reali nel 3D» sono ora nella scheda Sezioni.
+- La legenda sotto il 3D riporta anche Im f.
+- Il numero di versione passa a 3.2. Il formato JSON e i link di condivisione restano invariati; le impostazioni delle sezioni nel 3D (Re f, Im f, fascio, N, visibilità, linee coperte) non vengono salvate e a ogni apertura tornano ai valori iniziali.
+
 ## [3.1] — 2026-12-14
 
 Finestra e quota iniziali del 3D più leggibili per ogni nuova f(z).

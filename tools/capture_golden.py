@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 1.3 - 2026-12-08
+# Version 1.4 - 2026-12-16
 """Cattura e verifica dei golden dell'Esploratore di polinomi (S0 della 3.0).
 
   capture_golden.py                       cattura dalla baseline 2.9 -> tests/golden/golden-2.9.json
-  capture_golden.py --app URL --golden F  cattura dall'app indicata (es. http://127.0.0.1:8000/Esploratore_di_Polinomi.html) -> F
-  capture_golden.py --check [--app FILE|URL]  confronta l'app (default: Esploratore_di_Polinomi.html) col golden;
+  capture_golden.py --app URL [--golden F]  cattura dall'app indicata (es. http://127.0.0.1:8000/Esploratore_di_Polinomi.html) -> F (default: tests/golden/golden-3.2.json)
+  capture_golden.py --check [--app FILE|URL] [--golden F]  confronta l'app (default: Esploratore_di_Polinomi.html) col golden (default: golden-3.2.json);
                                           con URL http(s) (es. python -m http.server) prova la versione modulare
   capture_golden.py --repeat              cattura due volte e misura la ripetibilita' (nessuna scrittura)
 
 Sezioni: pure (funzioni pure, solo app con i globali del monolite), json (export/import/link #v=),
 layout (misure a 1400x900 e 390x844 touch), fingerprints (impronte dei tre canvas, legate al browser),
 console (errori e avvisi).
+T1.2 (v1.4): il riferimento è il golden 3.2, catturato dall'app dopo averne verificato il funzionamento (unit, e2e, equivalenza di resa con la baseline a parità di vista: FromLlm-T1_2-golden32). Il golden 2.9 resta valido solo con la sua logica (--golden tests/golden/golden-2.9.json: riferimento ricatturato dalla baseline nel browser corrente). Con un golden 3.x e un browser diverso da quello della cattura, layout, impronte e console NON si confrontano (esito PARZIALE, da rigenerare dopo la verifica). Sezione scene32: per ogni scenario delle funzioni 3.2 (Re f/Im f, fascio di sezioni, superficie e piano di quota spenti, linee coperte) i tratti disegnati sui canvas 2D del 3D, contati per colore, spessore e tratteggio (deterministici, confronto esatto in ogni browser), e l'impronta del riquadro 3D (legata al browser).
 T5.2b: con l'app modulare, link_load_export si confronta con la grafica attesa dal link (nella baseline 2.9 il link caricato all'avvio ignora «graphics»: difetto corretto), non con la baseline. Requisiti: pip install playwright pillow; playwright install chromium.
 """
 import argparse, base64, copy, io, json, os, platform, re, sys
@@ -30,13 +31,17 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "tests" / "baseline" / "Esploratore_di_Polinomi-2.9.html"
-GOLDEN = ROOT / "tests" / "golden" / "golden-2.9.json"
+GOLDEN_29 = ROOT / "tests" / "golden" / "golden-2.9.json"
+GOLDEN = ROOT / "tests" / "golden" / "golden-3.2.json"
 APP = ROOT / "Esploratore_di_Polinomi.html"
 TOLLM = Path.home() / "Downloads" / "ToLlm.txt"
 
 CHROME_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
                "--ignore-gpu-blocklist", "--force-device-scale-factor=1"]
 FP_GRID = 16                       # impronta: griglia 16x16 di luminanza + media RGB
+# suggerimenti di prestazione di ANGLE («GL Driver Message (OpenGL, Performance, ...): GPU stall due to ReadPixels»): li genera la lettura dei pixel dello screenshot
+# di Playwright (l'app non chiama readPixels), compaiono a seconda del momento e non sono messaggi dell'app
+CONSOLE_IGNORE = re.compile(r"GL Driver Message \(OpenGL, Performance")
 TOL = {"pure_rel": 1e-9, "fp_cell": 6, "fp_mean": 1.5, "fp_rgb": 3}
 
 # ---------------------------------------------------------------- vettori per le funzioni pure
@@ -88,13 +93,15 @@ PURE_JS = r"""(a) => {
 # ---------------------------------------------------------------- pilotaggio dell'app
 class Sess:
     """Una pagina dell'app con raccolta degli errori di console."""
-    def __init__(self, browser, url, viewport=(1400, 900), touch=False, wait=1.2):
+    def __init__(self, browser, url, viewport=(1400, 900), touch=False, wait=1.2, init=None):
         self.ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]},
                                        device_scale_factor=1, has_touch=touch, is_mobile=touch,
                                        permissions=["clipboard-read", "clipboard-write"])
+        if init:
+            self.ctx.add_init_script(init)
         self.page = self.ctx.new_page()
         self.errors = []
-        self.page.on("console", lambda m: self.errors.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+        self.page.on("console", lambda m: self.errors.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") and not CONSOLE_IGNORE.search(m.text) else None)
         self.page.on("pageerror", lambda e: self.errors.append("pageerror: " + str(e)))
         self.page.goto(url)
         self.page.wait_for_timeout(int(wait * 1000))
@@ -324,6 +331,55 @@ def sec_fingerprints(browser, url, results):
     return out
 
 
+# ---------------------------------------------------------------- scene 3.2 (T1.2)
+# Registra, per ogni canvas 2D del 3D (#surf in primo piano, #surfBG sullo sfondo), i tracciati dell'ultimo fotogramma: la clearRect avvia il fotogramma, stroke e fill lo riempiono.
+DRAW_HOOK = r"""(()=>{const P=CanvasRenderingContext2D.prototype,fr={surf:[],surfBG:[]};window.__fr=fr;
+ const id=c=>c&&c.canvas&&c.canvas.id,r=x=>Math.round(x*1000)/1000;
+ const cr=P.clearRect;P.clearRect=function(...a){const i=id(this);if(i in fr)fr[i]=[];return cr.apply(this,a)};
+ const st=P.stroke;P.stroke=function(...a){const i=id(this);if(i in fr)fr[i].push('S|'+this.strokeStyle+'|'+r(this.lineWidth)+'|'+this.getLineDash().map(r).join('/'));return st.apply(this,a)};
+ const fl=P.fill;P.fill=function(...a){const i=id(this);if(i in fr)fr[i].push('F|'+this.fillStyle);return fl.apply(this,a)}})()"""
+COUNT_JS = "()=>{const o={};for(const [k,v] of Object.entries(window.__fr)){const c={};v.forEach(x=>{c[x]=(c[x]||0)+1});o[k]=c}return o}"
+SET_JS = """([id,v])=>{const e=document.getElementById(id);if(!e)throw new Error('manca #'+id);
+ if(e.type==='checkbox'){e.checked=v;e.dispatchEvent(new Event('change',{bubbles:true}))}
+ else{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}}"""
+SCENES = {
+    "base": [],
+    "im3-sezione-spostata": [("sec-d", 0.4), ("p-im3", True)],
+    "fascio": [("p-pb", True)],
+    "fascio-re-im": [("p-pb", True), ("p-im3", True)],
+    "fascio-n5": [("p-pb", True), ("p-pn", 5)],
+    "fascio-solo-im": [("p-pb", True), ("p-im3", True), ("p-re3", False)],
+    "fascio-sezione-spostata": [("sec-d", 0.4), ("p-pb", True), ("p-im3", True)],
+    "solo-curve": [("p-sv", False), ("p-qp", False), ("p-pb", True), ("p-im3", True)],
+    "linee-coperte": [("p-pb", True), ("p-im3", True), ("p-hid", True)],
+}
+
+
+def sec_scene32(browser, url, results):
+    s = Sess(browser, url, init=DRAW_HOOK)
+    present = s.js("()=>!!document.getElementById('p-pb')")
+    results.extend(s.errors)
+    s.close()
+    if not present:
+        return None           # baseline 2.9: le funzioni 3.2 non esistono
+    out = {}
+    for name, sets in SCENES.items():
+        s = Sess(browser, url, init=DRAW_HOOK)
+        for ident, val in sets:
+            s.js(SET_JS, [ident, val])
+            s.page.wait_for_timeout(150)
+        s.page.wait_for_timeout(600)
+        png = s.page.locator("#w3").screenshot()
+        pdir = os.environ.get("GOLDEN_PNG_DIR")            # facoltativo: salva le immagini delle scene per il controllo a occhio
+        if pdir:
+            Path(pdir).mkdir(parents=True, exist_ok=True)
+            (Path(pdir) / f"scena-{name}.png").write_bytes(png)
+        out[name] = {"strokes": s.js(COUNT_JS), "fp": fingerprint(png)}
+        results.extend(s.errors)
+        s.close()
+    return out
+
+
 def capture(app_path, only=None):
     url = str(app_path) if str(app_path).startswith(("http://", "https://")) else Path(app_path).resolve().as_uri()
     errors = []
@@ -331,9 +387,9 @@ def capture(app_path, only=None):
         br = p.chromium.launch(args=CHROME_ARGS)
         ver = br.version
         g = {"meta": {"app": Path(str(app_path)).name, "browser": ver, "platform": platform.system(),
-                      "script": "capture_golden.py 1.0", "tolerance": TOL}}
+                      "script": "capture_golden.py 1.4", "tolerance": TOL}}
         for name, fn in (("pure", sec_pure), ("json", sec_json), ("layout", sec_layout),
-                         ("fingerprints", sec_fingerprints)):
+                         ("fingerprints", sec_fingerprints), ("scene32", sec_scene32)):
             if only and name not in only:
                 continue
             g[name] = fn(br, url, errors)
@@ -408,11 +464,35 @@ def diff_fp(a, b):
                 bad.append(f"fp/{ex}/{vid}/size")
                 continue
             dc = max(abs(x - y) for x, y in zip(fa["lum"], fb["lum"]))
+            ic = max(range(len(fa["lum"])), key=lambda k: abs(fa["lum"][k] - fb["lum"][k]))      # cella peggiore (riga, colonna) per capire dove cade la differenza
             dm = abs(sum(fa["lum"]) - sum(fb["lum"])) / len(fa["lum"])
             dr = max(abs(x - y) for x, y in zip(fa["rgb"], fb["rgb"]))
             worst = max(worst, dc)
             if dc > TOL["fp_cell"] or dm > TOL["fp_mean"] or dr > TOL["fp_rgb"]:
-                bad.append(f"fp/{ex}/{vid} (cella {dc}, media {dm:.2f}, rgb {dr})")
+                bad.append(f"fp/{ex}/{vid} (cella {dc} @r{ic // FP_GRID}c{ic % FP_GRID}, media {dm:.2f}, rgb {dr})")
+    return bad, worst
+
+
+def count_diff(a, b):
+    return [f"{k}: {a.get(k, 0)} -> {b.get(k, 0)}" for k in sorted(set(a) | set(b)) if a.get(k, 0) != b.get(k, 0)]
+
+
+def diff_scene(a, b, with_fp=True):
+    """Scene 3.2: i tratti si confrontano esattamente (deterministici); le impronte del riquadro 3D solo a parità di browser."""
+    bad, worst = [], 0
+    for name, sa in (a or {}).items():
+        sb = (b or {}).get(name)
+        if not sb:
+            bad.append(f"scene32/{name}: scenario assente")
+            continue
+        for cv in ("surf", "surfBG"):
+            d = count_diff(sa["strokes"].get(cv, {}), sb["strokes"].get(cv, {}))
+            if d:
+                bad.append(f"scene32/{name}/{cv}: " + "; ".join(d[:6]) + (" ..." if len(d) > 6 else ""))
+        if with_fp:
+            fb, w = diff_fp({name: {"w3": sa["fp"]}}, {name: {"w3": sb["fp"]}})
+            bad += [x.replace("fp/", "scene32/fp/", 1) for x in fb]
+            worst = max(worst, w)
     return bad, worst
 
 
@@ -431,7 +511,7 @@ def main():
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--repeat", action="store_true")
     ap.add_argument("--app", default=None)
-    ap.add_argument("--golden", default=str(GOLDEN))
+    ap.add_argument("--golden", default=None)
     a = ap.parse_args()
     L = []
     if a.repeat:
@@ -448,21 +528,24 @@ def main():
         # T1.1: con --app il golden si cattura dall'app indicata (URL http per la versione modulare); senza --app, dalla baseline 2.9
         src = BASELINE if not a.app else (a.app if a.app.startswith(("http://", "https://")) else Path(a.app))
         g = capture(src)
-        Path(a.golden).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.golden).write_text(json.dumps(g, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-        L += [f"golden scritto: {a.golden}", f"browser: {g['meta']['browser']}", f"console: {g['console'] or 'pulita'}"]
+        gpath = a.golden or str(GOLDEN if a.app else GOLDEN_29)      # senza --app si cattura la baseline: va nel golden 2.9, mai sul 3.2
+        Path(gpath).parent.mkdir(parents=True, exist_ok=True)
+        Path(gpath).write_text(json.dumps(g, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        L += [f"golden scritto: {gpath}", f"browser: {g['meta']['browser']}", f"console: {g['console'] or 'pulita'}"]
         report(L)
         return 0
     is_url = bool(a.app) and a.app.startswith(("http://", "https://"))
     app = a.app if is_url else (Path(a.app) if a.app else APP)
     app_name = Path(a.app).name if is_url else app.name
-    gold = json.loads(Path(a.golden).read_text(encoding="utf-8"))
+    gpath = a.golden or str(GOLDEN)
+    gold = json.loads(Path(gpath).read_text(encoding="utf-8"))
+    is29 = gold["meta"].get("app") == BASELINE.name      # golden catturato dalla baseline 2.9: logica storica (riferimento ricatturato dalla baseline)
     cur = capture(app)
     bad = []
     if is_url:      # da http il link condiviso usa l'origine corrente invece di SHARE_BASE: non confrontabile
         cur["json"]["link_prefix"] = gold["json"]["link_prefix"]
         L.append("json/link_prefix: neutralizzato (app servita via http)")
-    if app_name != BASELINE.name:
+    if is29 and app_name != BASELINE.name:
         gold["json"]["link_load_export"] = expected_link_load(gold["json"])
         L.append("json/link_load_export: atteso = grafica dello stato che ha generato il link (T5.2b), ricavato dal golden")
     if cur["pure"] is None:
@@ -473,22 +556,36 @@ def main():
     if "json/link_load_export" in bad:
         bad += ["   dettaglio link_load_export " + d for d in key_diff(gold["json"]["link_load_export"], cur["json"]["link_load_export"])]
     ref_layout, ref_fp, ref_console = gold["layout"], gold["fingerprints"], set(gold["console"])
-    if gold["meta"]["browser"] != cur["meta"]["browser"] or gold["meta"]["platform"] != cur["meta"]["platform"]:
-        L.append(f"layout, impronte, console: browser diverso dal golden ({gold['meta']['browser']} / {cur['meta']['browser']}): riferimento ricatturato dalla baseline 2.9")
-        rb = capture(BASELINE)
-        ref_layout, ref_fp, ref_console = rb["layout"], rb["fingerprints"], set(rb["console"])
-    for k, v in ref_layout.items():
-        v = {x: y for x, y in v.items() if x != "guide"}          # la didascalia «Guida - Ver. X» cambia con APPV
-        cv = {x: y for x, y in cur["layout"][k].items() if x != "guide"}
-        if v != cv:
-            bad.append(f"layout/{k}: {json.dumps(v)} != {json.dumps(cv)}")
-    fb, worst = diff_fp(ref_fp, cur["fingerprints"])
-    bad += fb
-    nc = lambda e: re.sub(r"0x[0-9a-fA-F]+", "0x?", e)          # gli indirizzi del contesto GL cambiano a ogni esecuzione
-    known = {nc(e) for e in ref_console}
-    bad += ["console: " + e for e in cur["console"] if nc(e) not in known]
-    L += [f"CHECK {app_name} contro {Path(a.golden).name}", f"scarto massimo impronte: {worst}",
-          f"differenze: {len(bad)}"] + bad + ["OK" if not bad else "FALLITO"]
+    same_browser = gold["meta"]["browser"] == cur["meta"]["browser"] and gold["meta"]["platform"] == cur["meta"]["platform"]
+    partial = False
+    if not same_browser:
+        if is29:
+            L.append(f"layout, impronte, console: browser diverso dal golden ({gold['meta']['browser']} / {cur['meta']['browser']}): riferimento ricatturato dalla baseline 2.9")
+            rb = capture(BASELINE)
+            ref_layout, ref_fp, ref_console = rb["layout"], rb["fingerprints"], set(rb["console"])
+        else:
+            partial = True
+            L.append(f"layout, impronte, console: SALTATI, browser diverso dal golden ({gold['meta']['browser']} / {cur['meta']['browser']}): rigenerare il golden con questo browser dopo aver verificato l'app (FromLlm-T1_2-golden32)")
+    worst = 0
+    if same_browser or is29:
+        for k, v in ref_layout.items():
+            v = {x: y for x, y in v.items() if x != "guide"}          # la didascalia «Guida - Ver. X» cambia con APPV
+            cv = {x: y for x, y in cur["layout"][k].items() if x != "guide"}
+            if v != cv:
+                bad.append(f"layout/{k}: {json.dumps(v)} != {json.dumps(cv)}")
+        fb, worst = diff_fp(ref_fp, cur["fingerprints"])
+        bad += fb
+        nc = lambda e: re.sub(r"0x[0-9a-fA-F]+", "0x?", e)          # gli indirizzi del contesto GL cambiano a ogni esecuzione
+        known = {nc(e) for e in ref_console}
+        bad += ["console: " + e for e in cur["console"] if nc(e) not in known]
+    if gold.get("scene32") is not None:
+        sb, sw = diff_scene(gold["scene32"], cur.get("scene32"), with_fp=same_browser)
+        bad += sb
+        worst = max(worst, sw)
+    elif not is29:
+        bad.append("scene32: assente nel golden (golden 3.x senza scene delle funzioni 3.2)")
+    L += [f"CHECK {app_name} contro {Path(gpath).name}", f"scarto massimo impronte: {worst}",
+          f"differenze: {len(bad)}"] + bad + ["OK" if not bad and not partial else ("PARZIALE: tratti e json verificati, impronte non verificate (browser diverso)" if not bad else "FALLITO")]
     report(L)
     return 0 if not bad else 1
 

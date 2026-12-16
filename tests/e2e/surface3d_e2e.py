@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# tests/e2e/surface3d_e2e.py - e2e della vista «surface3d» (grafico 3D): rendering WebGL2, rotazione, zoom, offset verticale, perdita/ripristino del contesto, servizio pick/rebuild, dimensione del canvas.
+# tests/e2e/surface3d_e2e.py - e2e della vista «surface3d» (grafico 3D): rendering WebGL2, rotazione, zoom, offset verticale, fascio di sezioni parallele (anche nel ripiego Canvas 2D), perdita/ripristino del contesto, servizio pick/rebuild, dimensione del canvas.
 # © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root for full license information.
 # Uso: python tests/e2e/surface3d_e2e.py [--entry PERCORSO_HTML]
@@ -47,6 +47,8 @@ SERVICE = """async () => {
   }
   return {pick: typeof s.pick, rebuild: typeof s.rebuild, hit};
 }"""
+
+SETC = """([id, v]) => { const e = document.getElementById(id); e.checked = v; e.dispatchEvent(new Event('change', {bubbles: true})); }"""
 
 LOSE = """(() => {
   const g = document.getElementById('surfGL').getContext('webgl2');
@@ -187,6 +189,23 @@ def main():
         pg.wait_for_timeout(500)
         check("trascinamento ruota il 3D", differs(zoomed, shot(w3)))
 
+        # fascio di sezioni parallele (T1.2): con il pannello chiuso il 3D cambia e, spento, torna identico; Im f si aggiunge a Re f
+        b0 = shot(w3)
+        pg.evaluate(SETC, ["p-pb", True])
+        pg.wait_for_timeout(500)
+        check("fascio di sezioni parallele: ridisegna il 3D", differs(b0, shot(w3)))
+        pg.evaluate(SETC, ["p-im3", True])
+        pg.wait_for_timeout(500)
+        b_im = shot(w3)
+        check("Im f(z) nel fascio: il 3D cambia ancora", differs(b0, b_im))
+        pg.evaluate(SETC, ["p-im3", False])
+        pg.evaluate(SETC, ["p-pb", False])
+        pg.wait_for_timeout(500)
+        check("fascio spento: l'immagine torna identica", not differs(b0, shot(w3)))
+        pg.evaluate(SETC, ["p-pb", True])
+        pg.wait_for_timeout(500)
+        b_on = shot(w3)
+
         # perdita e ripristino del contesto WebGL
         n_err = len(errors)
         if pg.evaluate(LOSE):
@@ -194,6 +213,12 @@ def main():
             cap = (pg.text_content("#cap3g") or "")
             check("contesto WebGL perso: il 3D passa al Canvas 2D", "perso" in cap.lower(), f"#cap3g = {cap.strip()[:80]!r}")
             check("con il contesto perso il grafico resta disegnato", ImageStat.Stat(shot(w3).convert("L")).stddev[0] > 3)
+            lost_on = shot(w3)
+            pg.evaluate(SETC, ["p-pb", False])
+            pg.wait_for_timeout(500)
+            check("ripiego Canvas 2D: anche il fascio di sezioni parallele viene disegnato", differs(lost_on, shot(w3)))
+            pg.evaluate(SETC, ["p-pb", True])
+            pg.wait_for_timeout(300)
             pg.evaluate("window.__lose.restoreContext()")
             pg.wait_for_timeout(1200)
             cap = (pg.text_content("#cap3g") or "").strip()
@@ -201,6 +226,7 @@ def main():
             check("contesto WebGL ripristinato: il 3D torna accelerato", cap == "" and not nogl, f"#cap3g = {cap[:80]!r}, nogl3d={nogl}")
         else:
             print("INFO estensione WEBGL_lose_context non disponibile: prova saltata")
+        pg.evaluate(SETC, ["p-pb", False])
         new = [e for e in errors[n_err:] if "CONTEXT_LOST" not in e.upper()]
         check("nessun errore dopo le interazioni", not errors[:n_err] and not new, " | ".join((errors[:n_err] + new)[:3]))
         br.close()

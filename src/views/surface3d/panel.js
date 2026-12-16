@@ -1,16 +1,17 @@
 /**
- * views/surface3d/panel.js — pannello «Controlli Vista 3D» (tre pagine), centro della finestra, range pdg, qualità grafica e gesti sul canvas 3D.
+ * views/surface3d/panel.js — pannello «Controlli Vista 3D» (quattro schede: Vista, Superficie, Sezioni, Rendering), centro della finestra, range pdg, qualità grafica e gesti sul canvas 3D.
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
- * Scopo: collega i controlli p-* del pannello (Vista, Dettaglio, Qualità) e i gesti di mouse/tocco su #surf (rotazione, zoom, pizzico, pan con tasto destro/Maiusc/pressione lunga, pick).
+ * Scopo: collega i controlli p-* del pannello (Vista, Superficie, Sezioni, Rendering) e i gesti di mouse/tocco su #surf (rotazione, zoom, pizzico, pan con tasto destro/Maiusc/pressione lunga, pick).
  *   Dal T5.1c1 contiene anche la scala R (rScale, rSync, setRv, rTog), la quota (setLv), i controlli r, lv, fit, s1 e le copie pl-r/pl-rn/pl-rl del piano, esposti come servizio «panel3d».
  *   Dal T5.1c2 anche i controlli della barra h, dm, hf, up, l, a, an, rc e syncHf (coefficienti non reali); i servizi full, fullLv, rebuild arrivano da host.
  *   Dal T5.1c3 anche pp (fase di colore, s3.pph) con la copia p-pp e syncPp. Resta nel legacy il cablaggio di p-sc e Ctrl+R (condivisi col pannello del piano o globali).
+ *   Dal T1.2 anche i controlli della scheda Sezioni: Re f / Im f nel 3D (re3, im3, cumulabili), fascio di sezioni parallele (pbm, N = pbn da 5 a 40, default 15, passo Δ = R/(N+1) mostrato in p-pd), visibilità della superficie |f| e del piano di quota (showSurf, showQP) e nascondi linee coperte (hid); sono stato di sessione, non entrano nel JSON né nei link.
  *   Dal T5.2b i gestori della qualità grafica (p-sm … p-lm) sono registrati in initPanel, quindi prima di loadHash(): gli eventi sintetici di applyView all'avvio li raggiungono.
- * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/pph/gfx/yoff, pl.probe (via ponte)
+ * @reads: s3.R/cx3/cy3/yaw/pitch/zoom/hs/lg/lv/polar/half/upm/auto/anim/showR/gfx, pl.mode  @writes: s3.cx3/cy3/yaw/pitch/zoom/hs/lg/polar/half/upm/auto/anim/showR/re3/im3/pbm/pbn/showSurf/showQP/hid/pph/gfx/yoff, pl.probe (via ponte)
  * @emits: nessuno  @listens: nessuno (eventi DOM dei controlli p-* e del canvas surf)
  * @provides: panel3d {setR, setLevel, rScale, rSync, toggleScale, clampR, syncHf, syncPp}  @uses: shared/dom (ev, sl, ck, sel), host iniettato (full, fullLv, rebuild, resetView, syncPl, touchAge, markTouch, costanti)
  * Import: kernel ($, registerPersist, provide), state (state, getAnalysis), shared/dom (ev, sl, ck, sel), surface3d (legacyBridge, transitorio)
- * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), h, hv, dm, hf, up, l, a, an, rc, pp (barra), p-pp, surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
+ * Id DOM posseduti: r, rv, lv, fit, s1, pl-r, pl-rn, pl-rl (scala e quota), h, hv, dm, hf, up, l, a, an, rc, pp (barra), p-pp, surf-panel, toggle-panel, close-panel, p-seg, p-rl, p-rn, p-r, p-lv, p-cx, p-cy, p-c0, p-h, p-off, p-dm, p-hf, p-up, p-l, p-a, p-an, p-rc, p-re3, p-im3, p-sv, p-qp, p-hid, p-pb, p-pn, p-pnv, p-pd, p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm; gesti su surf
  * Persistenza (T4.5): registra la fetta «view.s3» (chiavi R, level, height, offset, domain, halfPlane, aboveLevel, phasePalette, bands, logHeight, realCurves3D, autoRotate, animate, graphics, camera, center3D); fasi: centro, range, dominio, barra, altezza, grafica, quota.
  * Export: initPanel(host) -> {cenSync, syncWire, dragging, takePanDirty}
  * Test: tests/e2e/panel_e2e.py, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
@@ -18,14 +19,16 @@
 import {$, registerPersist, provide} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
 import {ev, sl, ck, sel} from '../../shared/dom.js';
-import {legacyBridge as S3} from './surface3d.js';
+import {legacyBridge as S3, beamN, beamStep} from './surface3d.js';
 
 /* ---- scala R (10/100) e quota del livello (T5.1c1): servizio «panel3d», disponibile dal caricamento del modulo; setR richiede initPanel (host rebuild/resetView) ---- */
 let hostP=null,RSC=10,ci=0;
 const rFmt=v=>String(+v.toFixed(2));
 const clR=v=>Math.round(Math.max(.1,Math.min(100,v))*100)/100;
 function rScale(m){RSC=m;$('r').max=m;$('p-r').max=m;$('pl-r').max=m}
-function rSync(src){$('r').value=state.s3.R;$('p-r').value=state.s3.R;$('pl-r').value=state.s3.R;for(const n of[$('p-rn'),$('pl-rn')])if(src!=='n'||document.activeElement!==n)n.value=rFmt(state.s3.R);$('rv').textContent=rFmt(state.s3.R)}
+function rSync(src){$('r').value=state.s3.R;$('p-r').value=state.s3.R;$('pl-r').value=state.s3.R;for(const n of[$('p-rn'),$('pl-rn')])if(src!=='n'||document.activeElement!==n)n.value=rFmt(state.s3.R);$('rv').textContent=rFmt(state.s3.R);beamSync()}
+/* T1.2: campo N e passo Δ del fascio di sezioni parallele (Δ dipende da R, quindi si aggiorna da rSync) */
+function beamSync(){const N=beamN(state.s3.pbn),n=$('p-pn'),d=$('p-pd'),v=$('p-pnv');if(n&&document.activeElement!==n)n.value=N;if(v)v.textContent=N;if(d)d.textContent='Δ = '+String(+beamStep(state.s3.R,N).toPrecision(3))}
 function setRv(v,src){if(!hostP)throw new Error('panel3d.setR: initPanel non ancora chiamato');v=clR(v);if(v>10&&RSC<100)rScale(100);state.s3.R=v;rSync(src);hostP.resetView();hostP.rebuild()}
 const rTog=()=>{if(RSC===10)rScale(100);else if(state.s3.R<=10)rScale(10);rSync()};
 const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
@@ -95,6 +98,18 @@ export function initPanel(h){
  $('p-a').onchange=e=>{state.s3.auto=e.target.checked;$('a').checked=state.s3.auto};
  $('p-an').onchange=e=>{state.s3.anim=e.target.checked;$('an').checked=state.s3.anim};
  $('p-rc').onchange=e=>{state.s3.showR=e.target.checked;$('rc').checked=state.s3.showR;drawSurf()};
+
+ /* ---- scheda Sezioni (T1.2): Re f e Im f cumulabili, fascio di sezioni parallele. Valori iniziali: Re f acceso come prima, Im f e fascio spenti (resa invariata). Non persistiti. ---- */
+ for(const[k,v]of[['re3',true],['im3',false],['pbm',false],['pbn',15],['showSurf',true],['showQP',true],['hid',false]])if(state.s3[k]==null)state.s3[k]=v;
+ $('p-re3').checked=state.s3.re3;$('p-im3').checked=state.s3.im3;$('p-pb').checked=state.s3.pbm;$('p-sv').checked=state.s3.showSurf;$('p-qp').checked=state.s3.showQP;$('p-hid').checked=state.s3.hid;beamSync();
+ $('p-re3').onchange=e=>{state.s3.re3=e.target.checked;drawSurf()};
+ $('p-im3').onchange=e=>{state.s3.im3=e.target.checked;drawSurf()};
+ $('p-pb').onchange=e=>{state.s3.pbm=e.target.checked;drawSurf()};
+ $('p-sv').onchange=e=>{state.s3.showSurf=e.target.checked;drawSurf()};
+ $('p-qp').onchange=e=>{state.s3.showQP=e.target.checked;drawSurf()};
+ $('p-hid').onchange=e=>{state.s3.hid=e.target.checked;drawSurf()};
+ $('p-pn').oninput=e=>{const v=parseFloat(e.target.value);if(!isFinite(v)||v<5||v>40)return;state.s3.pbn=beamN(v);beamSync();drawSurf()};
+ $('p-pn').onchange=e=>{state.s3.pbn=beamN(e.target.value);e.target.value=state.s3.pbn;beamSync();drawSurf()};
 
  /* ---- Centro della vista 3D: finestra |z − c| ≤ R (o quadrato), c = cx3 + i·cy3. Con «Metà Im z ≥ 0» il centro resta sull'asse reale. ---- */
  function cenSync(){const a=$('p-cx'),b=$('p-cy');if(!a)return;if(document.activeElement!==a)a.value=+state.s3.cx3.toFixed(4);if(document.activeElement!==b)b.value=+state.s3.cy3.toFixed(4);b.disabled=state.s3.half;$('p-c0').disabled=!(state.s3.cx3||state.s3.cy3)}

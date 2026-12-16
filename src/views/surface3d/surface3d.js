@@ -4,12 +4,12 @@
  * Scopo: costruisce la mesh (build/heights/contour), la proietta (setCam/proj) e la disegna in WebGL2 tra lo sfondo 2D e il primo piano 2D (host.drawSurf2D).
  *   Transitorio: legacyBridge e host (drawSurf2D, colorAt, setLv, size, setGL3, probeUpdate, dqOn, holdv); il ripiego Canvas 2D (fallback2d.js) e il pannello coi gesti (panel.js) sono nella stessa cartella;
  *   drawSurf2D (fasi bg/fg) e refCirc restano nel legacy; draw() è vuoto perché il legacy disegna ancora con drawSurf().
- * @reads: poly.K, poly.KJ, analisi (radici, punti critici), s3.R/cx3/cy3/yaw/pitch/zoom/yoff/hs/lg/lv/polar/half/cont/pph/gfx/showR, pl.mode  @writes: s3.yoff, pl.probe, pl.START (solo via legacyBridge)
+ * @reads: poly.K, poly.KJ, analisi (radici, punti critici), s3.R/cx3/cy3/yaw/pitch/zoom/yoff/hs/lg/lv/polar/half/cont/pph/gfx/showR/showSurf/showQP, pl.mode  @writes: s3.yoff, pl.probe, pl.START (solo via legacyBridge)
  * @emits: nessuno  @listens: nessuno (contesto WebGL del canvas surfGL: perso/ripristinato)
  * @provides: surface3d {pick, rebuild}  @uses: nessuno
  * Import: kernel (registerView, provide, $), state (state, getAnalysis), poly-math (F), palette (PH, MK), shaders (VSM, FSM, VSL, FSL, VSW, FSW)
  * Id DOM posseduti: surf, surfGL (canvas); lv, p-lv, p-off, p-offv sono del pannello (panel.js) e qui solo letti/scritti
- * Export: legacyBridge (transitorio)
+ * Export: legacyBridge (transitorio); beamN, beamStep, beamChord (T1.2: geometria pura del fascio di sezioni parallele, senza stato)
  * Test: tests/e2e/surface3d_e2e.py
  */
 import {$, registerView, provide} from '../../core/kernel.js';
@@ -212,22 +212,22 @@ function glSurf(xOff){const g=g3;if(M3.dirty)glMesh();const cs=contour();if(cs!=
    g.uniform1fv(m.uK,new Float32Array(state.poly.K));g.uniform1fv(m.uKJ,new Float32Array(state.poly.KJ));g.uniform3fv(m.uP,new Float32Array(PH[state.s3.pph].flat()));
    g.uniform3f(m.uVw,-syw*cpt,-cyw*cpt,spt);g.uniform3f(m.uRt,cyw,-syw,0);g.uniform3f(m.uUp,spt*syw,spt*cyw,cpt);
    if(eU||eD||eBU||eBD){const l=lights();g.uniform3fv(m.uSP,l.sp);g.uniform3fv(m.uST,l.st);g.uniform3fv(m.uDP,l.dp);g.uniform3fv(m.uDT,l.dt);g.uniform3fv(m.uBP,l.bp);g.uniform3fv(m.uBT,l.bt);g.uniform3fv(m.uEP,l.ep);g.uniform3fv(m.uET,l.et)}}}
- /* 1) opaca / wireframe linee */
- if(state.s3.gfx.MAT===2||state.s3.gfx.MAT===3){
+ /* 1) opaca / wireframe linee (T1.2: spenta con s3.showSurf=false) */
+ if(state.s3.showSurf!==false){if(state.s3.gfx.MAT===2||state.s3.gfx.MAT===3){
   if(state.s3.gfx.MAT===3){const key=state.poly.version+'|'+state.s3.R+'|'+state.s3.cx3+'|'+state.s3.cy3+'|'+state.s3.pph+'|'+state.s3.hs+'|'+state.s3.lg+'|'+mmax+'|'+state.s3.half+'|'+(getAnalysis().roots?getAnalysis().roots.length:0);if(M3.densKey!==key||!M3.nwd)densWire();
    m=P3.w;g.useProgram(m.p);cam(m);g.bindVertexArray(B3.vwd);g.drawArrays(g.LINES,0,M3.nwd)}
   else{m=P3.w;g.useProgram(m.p);cam(m);g.bindVertexArray(B3.vw);g.drawArrays(g.LINES,0,M3.nw)}
   m=P3.m;g.useProgram(m.p);cam(m)}
- else{g.bindVertexArray(B3.vm);g.uniform1i(m.uPass,state.s3.upm==='full'?2:0);g.drawArrays(g.TRIANGLES,0,M3.n)}
+ else{g.bindVertexArray(B3.vm);g.uniform1i(m.uPass,state.s3.upm==='full'?2:0);g.drawArrays(g.TRIANGLES,0,M3.n)}}
  /* 2) piano a quota |f| (grigio .26) e suo contorno, senza scrivere la profondità */
  g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);
- g.bindVertexArray(B3.vp);g.uniform1i(m.uPass,3);g.uniform1f(m.uDz,zc);g.uniform4f(m.uCol,.5,.5,.5,.26);g.drawArrays(g.TRIANGLE_FAN,0,M3.np);
- g.uniform4f(m.uCol,.431,.424,.408,.9);g.drawArrays(g.LINE_LOOP,0,M3.np);
+ if(state.s3.showQP!==false){g.bindVertexArray(B3.vp);g.uniform1i(m.uPass,3);g.uniform1f(m.uDz,zc);g.uniform4f(m.uCol,.5,.5,.5,.26);g.drawArrays(g.TRIANGLE_FAN,0,M3.np);
+ g.uniform4f(m.uCol,.431,.424,.408,.9);g.drawArrays(g.LINE_LOOP,0,M3.np)}
  /* 3) curva di livello: bordo bianco 4.5 px + nucleo scuro 2.4 px, con leggero bias di profondità verso la camera */
- if(M3.nc){m=P3.l;g.useProgram(m.p);cam(m);g.uniform1f(m.uDz,zc);g.uniform1f(m.uBias,.004);g.bindVertexArray(B3.vc);
+ if(M3.nc&&state.s3.showQP!==false){m=P3.l;g.useProgram(m.p);cam(m);g.uniform1f(m.uDz,zc);g.uniform1f(m.uBias,.004);g.bindVertexArray(B3.vc);
   for(const[w,c]of[[4.5,1],[2.4,.067]]){g.uniform1f(m.uHw,w*dpr/2);g.uniform4f(m.uCol,c,c,c,1);g.drawArrays(g.TRIANGLES,0,M3.nc)}}
  /* 4) sopra quota trasparente (alpha .3): tessere ordinate da lontano a vicino, test di profondità contro la parte opaca */
- if(state.s3.upm==='gh'&&state.s3.gfx.MAT!==2&&state.s3.gfx.MAT!==3){m=P3.m;g.useProgram(m.p);g.uniform1i(m.uPass,1);g.uniform1f(m.uA,.3);g.uniform1f(m.uDz,0);g.bindVertexArray(B3.vm);
+ if(state.s3.showSurf!==false&&state.s3.upm==='gh'&&state.s3.gfx.MAT!==2&&state.s3.gfx.MAT!==3){m=P3.m;g.useProgram(m.p);g.uniform1i(m.uPass,1);g.uniform1f(m.uA,.3);g.uniform1f(m.uDz,0);g.bindVertexArray(B3.vm);
   const T=M3.tl;for(const t of T){const y1=t.x*syw+t.y*cyw;t.d=y1*cpt-(t.z-.5)*spt}T.sort((a,b)=>b.d-a.d);for(const t of T)g.drawArrays(g.TRIANGLES,t.f,t.c)}
  g.bindVertexArray(null)}
 function drawSurf(){surfDirty=false;if(!g3){H.drawSurf2D();return}const xOff=setCam();H.drawSurf2D('bg');glSurf(xOff);H.drawSurf2D('fg');if(state.s3.gfx.LMK)lightMark(xOff)}
@@ -270,6 +270,16 @@ function mount(ctx){H=ctx.host;sc=$('surf');sf=sc.getContext('2d');sgl=$('surfGL
  sgl.addEventListener('webglcontextrestored',()=>{if(initSG()){H.setGL3(true);if(XN){heights();H.size()}}})}
 registerView('surface3d',{mount,resize(){},draw(){}});
 provide('surface3d',{pick,rebuild(){build();drawSurf()}});
+
+/* T1.2: fascio di sezioni parallele al piano di sezione. N piani per lato (5–40, default 15) a passo Δ = R/(N+1): il più esterno (a N·Δ) resta dentro la finestra. */
+export const beamN=v=>{const n=Math.round(parseFloat(v));return isFinite(n)?Math.max(5,Math.min(40,n)):15};
+export const beamStep=(R,N)=>R/(N+1);
+/* tratto [ta,tb] della retta z(t)=u·(t+i·d), u=(c,s), dentro la finestra 3D di centro (cx,cy) e raggio/semilato R: disco (polar) o quadrato; con half solo Im z ≥ cy. null se non la attraversa. */
+export function beamChord(c,s,d,cx,cy,R,polar,half){let a=-Infinity,b=Infinity;
+ if(polar){const o=-cx*s+cy*c-d;if(!(Math.abs(o)<R))return null;const w=Math.sqrt(R*R-o*o),t0=cx*c+cy*s;a=t0-w;b=t0+w}
+ else for(const[o,v,lo,hi]of[[-d*s,c,cx-R,cx+R],[d*c,s,cy-R,cy+R]]){if(Math.abs(v)<1e-12){if(o<lo||o>hi)return null}else{const p=(lo-o)/v,q=(hi-o)/v;a=Math.max(a,Math.min(p,q));b=Math.min(b,Math.max(p,q))}}
+ if(half){const o=d*c;if(Math.abs(s)<1e-12){if(o<cy)return null}else{const p=(cy-o)/s;if(s>0)a=Math.max(a,p);else b=Math.min(b,p)}}
+ return a<b?[a,b]:null}
 
 export const legacyBridge={build,heights,drawSurf,hm,contour,setCam,proj,initSG,hasGL:()=>!!g3,glErr:()=>sgErr,hasMesh:()=>!!XN,setDpr:v=>{dpr=v},
  geo:()=>({XN,YN,HT,MV,QD,BD,PX,PY,PD,mmax}),cam:()=>({CW,CH,cyw,syw,cpt,spt,SS}),mmax:()=>mmax,

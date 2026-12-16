@@ -105,6 +105,57 @@ test('barra 3D: h, dm, hf, up, l, a, an, rc aggiornano stato, copia p-* e ridise
   } finally { Object.assign(S3, sp); }
 });
 
+test('sezioni 3D (T1.2): valori iniziali; Re f, Im f, fascio, visibilità e depth test aggiornano lo stato e ridisegnano; N si limita a 5–40 e Δ = R/(N+1) segue N e R', () => {
+  assert.deepEqual([state.s3.re3, state.s3.im3, state.s3.pbm, state.s3.pbn, state.s3.showSurf, state.s3.showQP, state.s3.hid], [true, false, false, 15, true, true, false]);
+  assert.equal(els['p-re3'].checked, true); assert.equal(els['p-im3'].checked, false); assert.equal(els['p-pb'].checked, false);
+  assert.equal(els['p-sv'].checked, true); assert.equal(els['p-qp'].checked, true); assert.equal(els['p-hid'].checked, false); assert.equal(els['p-pnv'].textContent, 15);
+  const sp = S3.drawSurf; S3.drawSurf = () => log.push('drawSurf');
+  try {
+    log.length = 0;
+    els['p-im3'].onchange({target: {checked: true}}); els['p-re3'].onchange({target: {checked: false}}); els['p-pb'].onchange({target: {checked: true}});
+    assert.deepEqual([state.s3.re3, state.s3.im3, state.s3.pbm], [false, true, true]); assert.deepEqual(log, ['drawSurf', 'drawSurf', 'drawSurf']);
+    els['p-re3'].onchange({target: {checked: true}}); assert.deepEqual([state.s3.re3, state.s3.im3], [true, true], 'cumulabili');
+    log.length = 0;
+    els['p-sv'].onchange({target: {checked: false}}); els['p-qp'].onchange({target: {checked: false}}); els['p-hid'].onchange({target: {checked: true}});
+    assert.deepEqual([state.s3.showSurf, state.s3.showQP, state.s3.hid], [false, false, true]); assert.deepEqual(log, ['drawSurf', 'drawSurf', 'drawSurf']);
+    state.s3.R = 3; log.length = 0;
+    els['p-pn'].oninput({target: {value: '10'}}); assert.equal(state.s3.pbn, 10); assert.equal(els['p-pd'].textContent, 'Δ = 0.273'); assert.equal(els['p-pnv'].textContent, 10); assert.deepEqual(log, ['drawSurf']);
+    for (const v of ['4', '41', '0', '', 'x']) els['p-pn'].oninput({target: {value: v}});
+    assert.equal(state.s3.pbn, 10, 'valori fuori da 5–40 mentre si digita non cambiano N');
+    const t = {value: '99'}; els['p-pn'].onchange({target: t}); assert.equal(state.s3.pbn, 40); assert.equal(t.value, 40); assert.equal(els['p-pd'].textContent, 'Δ = 0.0732');
+    const lo = {value: '2'}; els['p-pn'].onchange({target: lo}); assert.equal(state.s3.pbn, 5); assert.equal(lo.value, 5);
+    const u = {value: ''}; els['p-pn'].onchange({target: u}); assert.equal(state.s3.pbn, 15, 'vuoto: torna a 15'); assert.equal(u.value, 15);
+    state.s3.R = 6; P.rSync(); assert.equal(els['p-pd'].textContent, 'Δ = 0.375', 'Δ segue R');
+    els['p-pn'].value = '9'; document.activeElement = els['p-pn']; P.rSync(); assert.equal(els['p-pn'].value, '9', 'il campo N con il focus non si riscrive'); document.activeElement = null;
+  } finally { S3.drawSurf = sp; Object.assign(state.s3, {re3: true, im3: false, pbm: false, pbn: 15, showSurf: true, showQP: true, hid: false}); }
+});
+
+test('pannello 3D a quattro schede (T1.2): pulsanti e pagine 1–4, controlli nella scheda giusta, id univoci', () => {
+  const h = readFileSync(new URL('../../Esploratore_di_Polinomi.html', import.meta.url), 'utf8');
+  const a = h.indexOf('id="surf-panel"'), b = h.indexOf('id="coeffs-panel"'); assert.ok(a > 0 && b > a);
+  const panel = h.slice(a, b);
+  assert.deepEqual([...panel.matchAll(/data-pgb="(\d)"/g)].map(m => m[1]), ['1', '2', '3', '4']);
+  assert.deepEqual([...panel.matchAll(/<button[^>]*data-pgb="\d"[^>]*>([^<]+)</g)].map(m => m[1]), ['Vista', 'Sup.', 'Sezioni', 'Render.']);
+  assert.deepEqual([...panel.matchAll(/<button[^>]*data-pgb="\d"[^>]*title="([^"]+)"/g)].map(m => m[1]), ['Vista', 'Superficie', 'Sezioni', 'Rendering'], 'tooltip col nome esteso');
+  const parts = panel.split(/<div data-pg="(\d)"/), pages = {};
+  for (let i = 1; i < parts.length; i += 2) pages[parts[i]] = parts[i + 1];
+  assert.deepEqual(Object.keys(pages), ['1', '2', '3', '4']);
+  const ids = s => [...s.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+  const has = (n, l) => l.filter(i => !ids(pages[n]).includes(i));
+  assert.deepEqual(has('1', ['p-r', 'p-rn', 'p-lv', 'p-cx', 'p-cy', 'p-off', 'p-a', 'p-an']), []);
+  assert.deepEqual(has('2', ['p-h', 'p-l', 'p-hf', 'p-dm', 'p-up', 'p-pp']), []);
+  assert.deepEqual(has('3', ['p-sc', 'p-rc', 'p-re3', 'p-im3', 'p-sv', 'p-qp', 'p-hid', 'p-pb', 'p-pn', 'p-pnv', 'p-pd']), []);
+  assert.match(pages['3'], /id="p-pn" type="range" min="5" max="40" step="1" value="15"/, 'N: slider 5–40, default 15');
+  assert.deepEqual(has('4', ['p-sm', 'p-mt', 'p-lu', 'p-bu', 'p-ld', 'p-bd', 'p-lm']), []);
+  const all = ids(panel); assert.equal(new Set(all).size, all.length, 'id duplicati nel pannello');
+  assert.match(h, /<span class="ln g"><\/span>Im f \(se attiva\)/);
+});
+
+test('persistenza (T1.2): le impostazioni delle sezioni 3D non entrano nella fetta view.s3', () => {
+  const sl = listPersist().find(x => x.key === 'view.s3'), o = sl.get();
+  assert.equal(JSON.stringify(o).includes('re3') || JSON.stringify(o).includes('pbm') || JSON.stringify(o).includes('pbn'), false);
+});
+
 test('syncHf: con coefficienti non reali spegne e disabilita «metà piano», altrimenti riabilita', () => {
   setPoly({K: [0, -3, 0, 1, 0, 0, 0, 0, 0], KJ: [0, 1, 0, 0, 0, 0, 0, 0, 0]}, {source: 'test'});
   state.s3.half = true; els.hf.checked = els['p-hf'].checked = true; P.syncHf();

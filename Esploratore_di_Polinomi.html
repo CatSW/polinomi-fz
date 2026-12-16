@@ -48,27 +48,39 @@
 <div class="surf-panel" id="surf-panel">
 <div class="surf-panel-header"><span>Controlli Vista 3D</span><button id="close-panel">✕</button></div>
 <div class="surf-panel-body">
-<div class="mseg" id="p-seg" role="radiogroup" aria-label="Pagina dei controlli della vista 3D"><button type="button" role="radio" data-pgb="1" aria-checked="true">Vista</button><button type="button" role="radio" data-pgb="2" aria-checked="false">Dettaglio</button><button type="button" role="radio" data-pgb="3" aria-checked="false">Rendering</button></div>
+<div class="mseg" id="p-seg" role="radiogroup" aria-label="Pagina dei controlli della vista 3D"><button type="button" role="radio" data-pgb="1" aria-checked="true" title="Vista">Vista</button><button type="button" role="radio" data-pgb="2" aria-checked="false" title="Superficie">Sup.</button><button type="button" role="radio" data-pgb="3" aria-checked="false" title="Sezioni">Sezioni</button><button type="button" role="radio" data-pgb="4" aria-checked="false" title="Rendering">Render.</button></div>
 <div data-pg="1">
 <label class="rp"><span id="p-rl" class="rl" role="button" tabindex="0" title="Range Piano di Gauss">Range pdg</span><input id="p-r" type="range" min="0.1" max="10" step="0.1" value="2"><input id="p-rn" type="number" min="0.1" max="100" step="0.05" value="2" inputmode="decimal" aria-label="Range Piano di Gauss"></label>
 <label><span>Quota |f|</span><input id="p-lv" type="range" min="0.05" max="8" step="0.01" value="2"><b><span id="p-lvv">2.00</span></b></label>
 <div class="cen" title="Centro della finestra 3D nel piano complesso. Si sposta anche con tasto destro e trascina, o Maiusc + trascina (cellulare: pressione lunga e trascina) sulla vista 3D"><span>Centro</span><input id="p-cx" type="number" step="any" inputmode="decimal" placeholder="Re" aria-label="Centro della vista 3D, parte reale"><input id="p-cy" type="number" step="any" inputmode="decimal" placeholder="Im" aria-label="Centro della vista 3D, parte immaginaria"><button id="p-c0" title="Riporta il centro nell’origine" aria-label="Riporta il centro nell’origine" disabled>0</button></div>
-<label><span>Altezza</span><input id="p-h" type="range" min="0.2" max="2" step="0.05" value="1"><b><span id="p-hv">1.00</span></b></label>
 <label><span title="Sposta il grafico in su (+) o in giù (−); doppio clic = ricalibra">Offset |f|</span><input id="p-off" type="range" min="-0.5" max="0.5" step="0.01" value="0"><b><span id="p-offv">0.00</span></b></label>
-<label class="pk"><span>Metà Im z ≥ 0</span><input id="p-hf" type="checkbox"></label>
-<label class="pk"><span>Altezza logaritmica</span><input id="p-l" type="checkbox" checked></label>
 <label class="pk"><span>Rotazione</span><input id="p-a" type="checkbox"></label>
 <label class="pk"><span>Anima |f|</span><input id="p-an" type="checkbox"></label>
 </div>
 <div data-pg="2" hidden>
-<label><span>Sopra la quota</span><select id="p-up"><option value="full">piena</option><option value="gh" selected>trasparente</option><option value="no">nascosta</option></select></label>
+<label><span>Altezza</span><input id="p-h" type="range" min="0.2" max="2" step="0.05" value="1"><b><span id="p-hv">1.00</span></b></label>
+<label class="pk"><span>Altezza logaritmica</span><input id="p-l" type="checkbox" checked></label>
+<label class="pk"><span>Metà Im z ≥ 0</span><input id="p-hf" type="checkbox"></label>
 <label><span>Dominio</span><select id="p-dm"><option value="0">Cartesiano</option><option value="1" selected>Radiale</option></select></label>
-<label class="pk"><span>Curve reali nel 3D</span><input id="p-rc" type="checkbox" checked></label>
-<label class="pk" title="Mostra o nasconde la sezione viola: nel 3D e sul piano di Gauss (stessa impostazione nei due pannelli)."><span>Sezione di intersezione</span><input id="p-sc" type="checkbox" checked></label>
+<label><span>Sopra la quota</span><select id="p-up"><option value="full">piena</option><option value="gh" selected>trasparente</option><option value="no">nascosta</option></select></label>
 <label><span>Palette fase</span><select id="p-pp"><option value="att">Attuale</option><option value="iso">OKLCH isoluminante</option><option value="lum">OKLCH luminanza variabile</option><option value="rb">Rosso/blu (segno della fase)</option><option value="gy">Grigi + giallo ogni 30°</option><option value="go">Grigi + arancione ogni 45°</option></select></label>
-
 </div>
 <div data-pg="3" hidden>
+<label class="pk" title="Mostra o nasconde la sezione viola: nel 3D e sul piano di Gauss (stessa impostazione nei due pannelli)."><span>Sezione di intersezione</span><input id="p-sc" type="checkbox" checked></label>
+<label class="pk"><span>Curve reali nel 3D</span><input id="p-rc" type="checkbox" checked></label>
+<label class="pk" title="Re f(z) nel 3D: lungo la sezione e, nel fascio, sui piani paralleli alla sezione. Tratteggio rosso, come nella vista sezione (marrone nel fascio se la sezione non è l’asse reale). Si può attivare insieme a Im f(z)."><span><span class="ln r"></span>Re f(z)</span><input id="p-re3" type="checkbox" checked></label>
+<label class="pk" title="Im f(z) nel 3D: lungo la sezione e, nel fascio, sui piani paralleli all’asse immaginario. Puntinato verde, come nella vista sezione (grigio nel fascio se la sezione non è l’asse reale). Si può attivare insieme a Re f(z)."><span><span class="ln g"></span>Im f(z)</span><input id="p-im3" type="checkbox"></label>
+<b class="lg">Visibilità nel 3D</b>
+<label class="pk" title="Mostra la superficie |f| (la mesh del modulo). Spenta restano le curve, gli assi e il piano di quota."><span>Superficie |f|</span><input id="p-sv" type="checkbox" checked></label>
+<label class="pk" title="Mostra il piano a quota |f| con il suo bordo e la curva di livello dove interseca la superficie."><span>Piano di quota |f|</span><input id="p-qp" type="checkbox" checked></label>
+<label class="pk" title="Nasconde le parti di curva (sezione e fascio) coperte dalla superficie, con prova di profondità. Con la superficie spenta non c’è nulla che copra."><span>Nascondi linee coperte</span><input id="p-hid" type="checkbox"></label>
+<b class="lg">Fascio di sezioni parallele</b>
+<label class="pk" title="Disegna ±N piani paralleli: con la sezione sull’asse reale, Re f (rosso) sui piani paralleli all’asse reale e Im f (verde) sui piani paralleli all’asse immaginario; con un’altra sezione, solo i piani paralleli ad essa: Re f marrone, Im f grigio."><span>Fascio ±N piani</span><input id="p-pb" type="checkbox"></label>
+<label title="Numero N di piani per lato (da 5 a 40); il passo Δ si ricalcola da R."><span>Piani per lato (N)</span><input id="p-pn" type="range" min="5" max="40" step="1" value="15" aria-label="Numero di piani per lato"><b><span id="p-pnv">15</span></b></label>
+<div class="ed-info" id="p-pd"></div>
+<div class="ed-info">Passo Δ = R/(N+1): il piano più esterno resta nella finestra. Re f e Im f scelti sopra decidono quali piani si vedono; la sezione principale si sceglie dall’ingranaggio della vista sezione.</div>
+</div>
+<div data-pg="4" hidden>
 <label class="pk" title="Resa liscia anziché sfaccettata: colore e normali calcolati per pixel da f(z). Indipendente da materiale e luci. Richiede WebGL2."><span>Superficie liscia</span><input id="p-sm" type="checkbox"></label>
 <label title="Opaco / Lucido / Wireframe: tre modalità alternative. Il lucido riflette un ambiente da studio legato alla camera (anche a luci spente). Il wireframe mostra solo il reticolo triangolare della mesh, senza superficie; in questa modalità luci e materiale non hanno effetto visibile."><span>Materiale</span><select id="p-mt"><option value="matte">Opaco</option><option value="gloss">Lucido</option><option value="wireframe">Wireframe adattivo</option><option value="wireframe2">Wireframe denso</option></select></label>
 <b class="lg">Sopra</b>
@@ -88,7 +100,7 @@
 <!-- Inseriti dinamicamente via JS -->
 </div></div>
 
-</div><figcaption>Superficie |f|, colore = fase. Trascina: ruota. Tasto destro e trascina, o Maiusc + trascina (cellulare: pressione lunga e trascina): sposta il centro della vista. Rotella o pizzico: zoom. Cerchi tratteggiati: |z| = valore indicato sull’asse reale (riferimento di scala centrato sull’origine del piano).<span id="cap3p"></span><span id="cap3g" style="color:#d62728"></span> <span class="ln r"></span>f(x) con segno, <span class="ln"></span>|f|.</figcaption></figure>
+</div><figcaption>Superficie |f|, colore = fase. Trascina: ruota. Tasto destro e trascina, o Maiusc + trascina (cellulare: pressione lunga e trascina): sposta il centro della vista. Rotella o pizzico: zoom. Cerchi tratteggiati: |z| = valore indicato sull’asse reale (riferimento di scala centrato sull’origine del piano).<span id="cap3p"></span><span id="cap3g" style="color:#d62728"></span> <span class="ln r"></span>Re f con segno, <span class="ln g"></span>Im f (se attiva), <span class="ln"></span>|f|.</figcaption></figure>
 <figure id="wp"><div class="stack"><canvas id="planGL"></canvas><canvas id="plan"></canvas><button class="fb" id="fsp" title="Schermo intero"><svg width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='currentColor' stroke-width='1.6'><path d='M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9'/></svg></button><div class="pickbar" id="movebar" hidden><span>Sposta radice: sul PC clicca una radice e trascina; sul telefono tieni premuto su una radice e trascina.</span><span class="pkbt"><button id="moveok" hidden>Conferma</button><button id="movex">Annulla</button></span></div><div class="pickbar" id="pickbar" hidden><span id="pickmsg">Tocca o clicca sul piano per scegliere la radice</span><span class="pkbt"><button id="pickok" hidden>Conferma</button><button id="pickx">Annulla</button></span></div>
 <div class="pickbar" id="delbar" hidden><span style="display:flex;align-items:center;gap:6px;min-width:0"><svg class="bi" width="16" height="16" viewBox="0 0 13 13" aria-hidden="true" style="margin:0"><path d="M2.6 2.6l7.8 7.8M10.4 2.6l-7.8 7.8" stroke="#000" stroke-width="4.4" stroke-linecap="butt" fill="none"/><path d="M2.6 2.6l7.8 7.8M10.4 2.6l-7.8 7.8" stroke="#1f6bff" stroke-width="2.4" stroke-linecap="butt" fill="none"/></svg><span id="delmsg">Seleziona una radice da cancellare</span></span><span class="pkbt"><button id="delok" disabled>Conferma</button><button id="delx">Annulla</button></span></div>
 <button class="panel-btn" id="toggle-plan" title="Controlli del piano">⚙️</button>
