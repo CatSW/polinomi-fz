@@ -24,7 +24,7 @@
 <div class="bar" id="ob"><label>Disposizione <select id="gl"><option value="1" selected>G. 1 riga</option><option value="2">G. 2 righe</option><option value="3">G. 3 righe</option></select></label><button id="fs">Tutto schermo</button></div>
 <div id="ctl" hidden>
 <label>Range pdg <input id="r" type="range" min="0.1" max="10" step="0.1" value="2.0"><b id="rv">2.0</b></label>
-<label>Quota |f| <input id="lv" type="range" min="0.05" max="8" step="0.01" value="2"><b id="lvv">2.00</b></label>
+<label>Quota |f| <input id="lv" type="range" min="0" max="8" step="0.01" value="2"><b id="lvv">2.00</b></label>
 <label>Altezza <input id="h" type="range" min="0.2" max="2" step="0.05" value="1"><b id="hv">1.00</b></label>
 <label>Dominio <select id="dm"><option value="0">Cartesiano</option><option value="1" selected>Radiale</option></select></label>
 <label><input id="hf" type="checkbox"> Metà Im z ≥ 0</label>
@@ -51,7 +51,7 @@
 <div class="mseg" id="p-seg" role="radiogroup" aria-label="Pagina dei controlli della vista 3D"><button type="button" role="radio" data-pgb="1" aria-checked="true" title="Vista">Vista</button><button type="button" role="radio" data-pgb="2" aria-checked="false" title="Superficie">Sup.</button><button type="button" role="radio" data-pgb="3" aria-checked="false" title="Sezioni">Sezioni</button><button type="button" role="radio" data-pgb="4" aria-checked="false" title="Rendering">Render.</button></div>
 <div data-pg="1">
 <label class="rp"><span id="p-rl" class="rl" role="button" tabindex="0" title="Range Piano di Gauss">Range pdg</span><input id="p-r" type="range" min="0.1" max="10" step="0.1" value="2"><input id="p-rn" type="number" min="0.1" max="100" step="0.05" value="2" inputmode="decimal" aria-label="Range Piano di Gauss"></label>
-<label><span>Quota |f|</span><input id="p-lv" type="range" min="0.05" max="8" step="0.01" value="2"><b><span id="p-lvv">2.00</span></b></label>
+<label><span>Quota |f|</span><input id="p-lv" type="range" min="0" max="8" step="0.01" value="2"><b><span id="p-lvv">2.00</span></b></label>
 <div class="cen" title="Centro della finestra 3D nel piano complesso. Si sposta anche con tasto destro e trascina, o Maiusc + trascina (cellulare: pressione lunga e trascina) sulla vista 3D"><span>Centro</span><input id="p-cx" type="number" step="any" inputmode="decimal" placeholder="Re" aria-label="Centro della vista 3D, parte reale"><input id="p-cy" type="number" step="any" inputmode="decimal" placeholder="Im" aria-label="Centro della vista 3D, parte immaginaria"><button id="p-c0" title="Riporta il centro nell’origine" aria-label="Riporta il centro nell’origine" disabled>0</button></div>
 <label><span title="Sposta il grafico in su (+) o in giù (−); doppio clic = ricalibra">Offset |f|</span><input id="p-off" type="range" min="-0.5" max="0.5" step="0.01" value="0"><b><span id="p-offv">0.00</span></b></label>
 <label class="pk"><span>Rotazione</span><input id="p-a" type="checkbox"></label>
@@ -115,7 +115,7 @@
 <label class="pk"><span>Bande di |f|</span><input id="pl-c" type="checkbox" checked></label>
 <label class="pk" title="Mostra o nasconde la sezione viola: nel 3D e sul piano di Gauss (stessa impostazione nei due pannelli)."><span>Sezione di intersezione</span><input id="pl-sc" type="checkbox" checked></label>
 <label class="rp"><span id="pl-rl" class="rl" role="button" tabindex="0" title="Range Piano di Gauss">Range pdg</span><input id="pl-r" type="range" min="0.1" max="10" step="0.1" value="2"><input id="pl-rn" type="number" min="0.1" max="100" step="0.05" value="2" inputmode="decimal" aria-label="Range Piano di Gauss"></label>
-<label><span>Quota |f|</span><input id="pl-lv" type="range" min="0.05" max="8" step="0.01" value="2"><b><span id="pl-lvv">2.00</span></b></label>
+<label><span>Quota |f|</span><input id="pl-lv" type="range" min="0" max="8" step="0.01" value="2"><b><span id="pl-lvv">2.00</span></b></label>
 <div class="pbtn"><button id="pl-s1">|f| = valore critico</button><button id="pl-fit">Adatta R alle radici</button><button id="pl-vi">Vista intera</button></div>
 </div>
 <div data-plp="2" hidden>

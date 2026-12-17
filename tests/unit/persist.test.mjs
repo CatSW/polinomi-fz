@@ -15,7 +15,7 @@ const CUR = {camera: {yaw: -.7, pitch: .85, zoom: 1}, newton: {on: false, iterat
 const env = {cur: () => CUR, optOK};
 const z2m1 = {coeffs: [[-1, 0], [0, 0], [1, 0]], roots: [{a: [1, 0], m: 1}, {a: [-1, 0], m: 1}], ap: [1, 0]};
 
-test('APPV è 3.2 (formato JSON invariato: i file 2.x, 3.0 e 3.1 si caricano)', () => assert.equal(APPV, '3.2'));
+test('APPV è 3.3 (formato JSON invariato: i file 2.x, 3.0, 3.1 e 3.2 si caricano)', () => assert.equal(APPV, '3.3'));
 
 test('b64u / unb64u: round-trip con Unicode e alfabeto URL-safe', () => {
   const t = JSON.stringify({s: 'z⁴ − 1 ≥ π', k: '???>>>~~~'});
@@ -55,7 +55,7 @@ test('normView: limiti, chiavi ignote, ripieghi sulla vista corrente', () => {
     graphics: {superSaiyan: true, material: 'gloss', intensity: {spotUpper: 140, softboxLower: -3}, patchPx: 4},
     camera: {zoom: 9}, center3D: {re: 1e9, im: -1e9}, plan: {cx: 1, cy: 2, scale: 0},
     section: {angleDeg: -10, points: [{root: 1, re: 0, im: 0}]}, sectionView: {mode: 'range', center: 1, halfWidth: 1000}, probe: [1, 'a']}, CUR, optOK);
-  assert.equal(o.R, 100); assert.equal(o.level, .05); assert.equal(o.height, 2); assert.equal(o.offset, -.5);
+  assert.equal(o.R, 100); assert.equal(o.level, 0); assert.equal(normView({level: -3}, CUR, optOK).level, 0, 'quota negativa: limite a 0'); assert.equal(o.height, 2); assert.equal(o.offset, -.5);
   assert.equal(o.domain, undefined); assert.equal(o.halfPlane, undefined); assert.equal(o.aboveLevel, 'gh'); assert.equal(o.phasePalette, undefined); assert.equal(o.layout, 'gl');
   assert.equal(o.bands, true); assert.equal(o.logHeight, undefined);
   assert.deepEqual(o.newton, {on: true, iterations: 40, basinPalette: 'oi'});
@@ -82,10 +82,11 @@ test('parseCfg: errori e note di versione', () => {
   perr('{"f":{}}', /"coeffs" o "formula"/);
   assert.match(parseCfg('{"f":{"coeffs":[[1,0]]}}', env).note, /versione assente/);
   assert.match(parseCfg('{"version":"3.99","f":{"coeffs":[[1,0]]}}', env).note, /più recente: campi sconosciuti ignorati/);
-  assert.equal(parseCfg('{"version":"2.99","f":{"coeffs":[[1,0]]}}', env).note, '');   // una 2.x, anche «futura», con APPV 3.2 non è più recente
+  assert.equal(parseCfg('{"version":"2.99","f":{"coeffs":[[1,0]]}}', env).note, '');   // una 2.x, anche «futura», con APPV 3.3 non è più recente
   assert.equal(parseCfg('{"version":"3.0","f":{"coeffs":[[1,0]]}}', env).note, '');
   assert.equal(parseCfg('{"version":"3.1","f":{"coeffs":[[1,0]]}}', env).note, '');
   assert.equal(parseCfg('{"version":"3.2","f":{"coeffs":[[1,0]]}}', env).note, '');
+  assert.equal(parseCfg('{"version":"3.3","f":{"coeffs":[[1,0]]}}', env).note, '');
   assert.equal(parseCfg('{"version":"2.3","f":{"coeffs":[[1,0]]}}', env).note, '');
 });
 
@@ -145,7 +146,7 @@ test('exportConfig: ordine app, version, f, view; servizio persist registrato', 
   const {PS} = setup();
   const o = JSON.parse(PS.exportConfig());
   assert.deepEqual(Object.keys(o), ['app', 'version', 'f', 'view']);
-  assert.equal(o.app, 'polinomi-fz'); assert.equal(o.version, '3.2');
+  assert.equal(o.app, 'polinomi-fz'); assert.equal(o.version, '3.3');
   assert.deepEqual(Object.keys(o.view), VIEW_KEYS); assert.equal(o.view.R, 1.8); assert.equal(o.view.level, 2);
   assert.equal(typeof use('persist').exportConfig, 'function');
   assert.equal(PS.exportConfig(), use('persist').exportConfig());

@@ -31,7 +31,7 @@ function rSync(src){$('r').value=state.s3.R;$('p-r').value=state.s3.R;$('pl-r').
 function beamSync(){const N=beamN(state.s3.pbn),n=$('p-pn'),d=$('p-pd'),v=$('p-pnv');if(n&&document.activeElement!==n)n.value=N;if(v)v.textContent=N;if(d)d.textContent='Δ = '+String(+beamStep(state.s3.R,N).toPrecision(3))}
 function setRv(v,src){if(!hostP)throw new Error('panel3d.setR: initPanel non ancora chiamato');v=clR(v);if(v>10&&RSC<100)rScale(100);state.s3.R=v;rSync(src);hostP.resetView();hostP.rebuild()}
 const rTog=()=>{if(RSC===10)rScale(100);else if(state.s3.R<=10)rScale(10);rSync()};
-const setLv=v=>{state.s3.lv=Math.max(.05,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
+const setLv=v=>{state.s3.lv=Math.max(0,Math.min(+$('lv').max,v));$('lv').value=state.s3.lv;$('lvv').textContent=state.s3.lv.toFixed(2);$('p-lv').value=state.s3.lv;$('p-lvv').textContent=state.s3.lv.toFixed(2)};
 /* metà piano non disponibile con coefficienti non reali (T5.1c2): chiamato dal legacy (avvio, editor, root-tools) finché non c'è main.js */
 const hasIm=()=>state.poly.KJ.some(v=>v!==0);
 const syncHf=()=>{const h=$('hf'),ph=$('p-hf'),c=hasIm();if(c&&state.s3.half){state.s3.half=false;h.checked=false;ph.checked=false}h.disabled=c;ph.disabled=c;const msg=c?'Non disponibile con coefficienti non reali: la simmetria rispetto all’asse reale non vale':'';h.title=msg;ph.title=msg};

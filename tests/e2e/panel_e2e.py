@@ -61,7 +61,7 @@ def count(img, pred):
 RED = lambda p: p[0] > 190 and p[1] < 90 and p[2] < 90      # rosso di Re f (#d62728)
 GRN = lambda p: p[0] < 90 and p[1] > 130 and p[2] < 90      # verde di Im f (#2ca02c)
 GRAY = lambda p: 105 <= p[0] <= 150 and max(p) - min(p) <= 10                  # grigio di Im f nel fascio con sezione ruotata (#808080)
-BROWN = lambda p: 110 <= p[0] <= 170 and 45 <= p[1] <= 95 and p[2] <= 50   # marrone di Re f nel fascio con sezione ruotata (#8b4513)
+BROWN = lambda p: 110 <= p[0] <= 170 and 45 <= p[1] <= 95 and p[2] <= 50   # marrone di Re f nel fascio con sezione ruotata (#8b4513); dalla 3.3 solo le linee in primo piano hanno il colore pieno, le altre sfumano (più chiare e trasparenti)
 
 
 def open_page(br, url, errors, init_script=None, route_abort=None, viewport=None):
@@ -306,7 +306,12 @@ def main():
         sc("p-sv", False)
         pg.wait_for_timeout(500)
         h_ns = clean_shot()
-        check("con la superficie spenta il depth test non copre nulla (stesse curve di prima)", count(h_ns, RED) + count(h_ns, GRN) >= count(h0, RED) + count(h0, GRN) - 50)
+        # v3.3: le linee del fascio sfumano con la profondità (semitrasparenti), quindi i conteggi di pixel RED/GRN dipendono dallo sfondo: il confronto con h0 (superficie accesa) non vale più.
+        # A superficie spenta il depth test non ha nulla da coprire: la resa deve essere identica a quella con il depth test spento.
+        sc("p-hid", False)
+        pg.wait_for_timeout(500)
+        h_ns_off = clean_shot()
+        check("con la superficie spenta il depth test non copre nulla (stessa resa con il depth test spento)", not differs(h_ns, h_ns_off))
         sc("p-sv", True)
         sc("p-hid", False)
         pg.wait_for_timeout(500)
@@ -337,7 +342,7 @@ def main():
         sc("p-pb", True)
         pg.wait_for_timeout(500)
         rot_on = clean_shot()
-        check("sezione ruotata: il fascio è marrone (e non rosso)", count(rot_on, BROWN) > count(rot_off, BROWN) + 150 and count(rot_on, RED) <= count(rot_off, RED) + 60, f"marrone {count(rot_off, BROWN)} -> {count(rot_on, BROWN)}, rosso {count(rot_off, RED)} -> {count(rot_on, RED)}")
+        check("sezione ruotata: il fascio è marrone (e non rosso)", count(rot_on, BROWN) > count(rot_off, BROWN) + 40 and count(rot_on, RED) <= count(rot_off, RED) + 60, f"marrone {count(rot_off, BROWN)} -> {count(rot_on, BROWN)}, rosso {count(rot_off, RED)} -> {count(rot_on, RED)}")
         sc("p-im3", True)
         pg.wait_for_timeout(500)
         rot_im = clean_shot()

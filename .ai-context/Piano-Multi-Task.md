@@ -77,6 +77,7 @@ Title: Perfezionamento Fascio di piani — v3.3
 Objective: alcuni aggiustamenti minori e perfezionamento Fascio di piani
 Risk: R3
 Actions:
+- il piccolo cono su asse reale fallo più piccolo il 60% dell'attuale e dello stesso colore del piano di sezione (fucsia?)
 - Parametro "quota modulo f" nel pane "Vista" dei Controlli Vista 3D: se lo slider viene messo tutto a sinistra, il valore deve scendere a 0.
 - In modalità mobile: Controlla anche quando ad esempio sulla barra mobile si preme uno dei due pulsanti con le viste 3d + gauss oppure 3d + sezione, quando si esce da tale modalità la pagina rimane come se fosse stato applicato un piccolo zoom. Dovrebbe essere al 100%. riesci a correggerlo?
 - Implementa una differenziazione delle linee del fascio di piani, se sono in primo piano vanno renderizzate come ora ma se sono in secondo piano o  in terzo piano dovrebbero essere desaturate/assottigliate per farlo capire per dare maggior profondità. Il passaggio dovrebbe essere graduale e scegli tu la tecnica che ritieni più efficace.

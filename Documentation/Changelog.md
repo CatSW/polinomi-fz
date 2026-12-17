@@ -5,11 +5,25 @@ author: IK0VCK
 type: changelog
 product: polinomi-fz
 license: MIT
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 # Changelog Esploratore di Polinomi
 
 Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/)
+
+## [3.3] — 2026-12-17
+
+Perfezionamento del fascio di sezioni parallele nel 3D: profondità più leggibile, linee coperte senza sfarfallio, quota |f| fino a zero e alcune rifiniture.
+
+### Modificato
+- Fascio di sezioni parallele: le linee sfumano gradualmente con la distanza. Quelle in primo piano sono disegnate come prima; quelle più lontane diventano via via più sottili, più trasparenti e meno sature, per dare profondità alla scena.
+- Vista 3D: il piccolo cono sulla punta positiva dell'asse reale è più piccolo del 60% e ha il colore del piano di sezione (fucsia).
+- Quota |f|: lo slider (barra, scheda Vista del pannello e vista piano) arriva fino a 0, mentre prima si fermava a 0,05. Il valore 0 è accettato anche dai link di condivisione e dai file di configurazione.
+- Il numero di versione passa a 3.3. Il formato JSON e i link di condivisione restano invariati.
+
+### Corretto
+- «Nascondi linee coperte»: eliminato lo sfarfallio (z-fighting) dove le curve di sezione e del fascio si avvicinano o giacciono sulla superficie |f|, per esempio Re f lungo l'asse reale.
+- Mobile: all'uscita dalla modalità a schermo intero (3D + Gauss, 3D + Sezione) la pagina torna al 100% di zoom.
 
 ## [3.2] — 2026-12-15
 

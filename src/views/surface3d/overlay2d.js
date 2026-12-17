@@ -3,7 +3,8 @@
  * © 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
  * Scopo: drawSurf2D(ph) disegna sui canvas #surfBG (ph 'bg': contorno del dominio, assi, scala |f|) e #surf (ph 'fg'; senza ph anche la mesh del ripiego): curve reali, freccia della quota, cammino e sonda di Newton,
  *   sezione viola (via host draw3), cerchi di riferimento (refCirc) e radici. setGL3(on, why) mostra/nasconde la vista 3D accelerata e, senza WebGL2, carica con import() il ripiego fallback2d.js (fillMesh) e ridisegna.
- *   Dal T5.1d è qui (prima: legacy.js). Le fasi bg/fg sono comuni a WebGL2 e Canvas 2D. Stessa fetta di surface3d (importa il suo ponte, come panel.js).
+ *   Dal T5.1d è qui (prima: legacy.js).
+ *   Dal v3.3: cono sull'asse Re più piccolo (−60%) e color fucsia del piano di sezione; le linee del fascio sfumano con la profondità (spessore, opacità e saturazione calano gradualmente dal primo piano allo sfondo); il test «linee coperte» usa un bias proporzionale alla pendenza della superficie e un filtro sui campioni isolati (niente sfarfallio dove la curva sfiora o giace sulla superficie). Le fasi bg/fg sono comuni a WebGL2 e Canvas 2D. Stessa fetta di surface3d (importa il suo ponte, come panel.js).
  *   Dal T1.2 le curve di sezione hanno Re f (tratteggio rosso) e Im f (puntinato verde) indipendenti e cumulabili (s3.re3, s3.im3), e il fascio di sezioni parallele (s3.pbm, s3.pbn, passo Δ=R/(N+1)):
  *   con la sezione sull'asse reale (d=0, θ=0°) Re f sui ±N piani paralleli alla sezione (rosso) e Im f sui piani paralleli all'asse immaginario (verde); con un'altra sezione solo i piani paralleli ad essa: Re f marrone e Im f grigio, con alone bianco.
  *   Con s3.hid=true le parti di curva coperte dalla superficie non si disegnano (z-buffer CPU a bassa risoluzione sui quadrilateri della mesh); s3.showSurf=false salta la mesh del ripiego Canvas 2D.
@@ -13,8 +14,8 @@
  * Import: kernel ($, use), state (state, getAnalysis), poly-math (F), readout (tf, ticks), newton (modF), surface3d (legacyBridge, beamN, beamStep, beamChord)
  * Id DOM posseduti: nessuno (disegna sui canvas surf e surfBG; setGL3 tocca w3, cap3g e i controlli p-sm, p-mt, p-lu, p-ld, p-bu, p-bd, p-*-i, p-lm, di panel.js)
  *   Sugli assi del piano (fondo) una piccola punta indica il verso positivo: cono su Re, freccia aperta piatta su Im.
- * Export: initOverlay2d(host) -> {drawSurf2D, setGL3}; rasterDepth (z-buffer CPU a bassa risoluzione per nascondere le curve coperte)
- * Test: tests/unit/overlay2d.test.mjs, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
+ * Export: initOverlay2d(host) -> {drawSurf2D, setGL3}; rasterDepth (z-buffer CPU a bassa risoluzione per nascondere le curve coperte); funzioni pure isCovered, smoothCov, depthBin, depthFade, depthRange, fadeColor, fadeWidth, costanti SLOPE_K, SLOPE_CAP, DEPTH_BINS, FADE (v3.3)
+ * Test: tests/unit/overlay2d.test.mjs, tests/unit/overlay2d-depth.test.mjs, tests/e2e/surface3d_e2e.py, tests/e2e/fallback2d_e2e.py
  */
 import {$, use} from '../../core/kernel.js';
 import {state, getAnalysis} from '../../core/state.js';
@@ -24,6 +25,8 @@ import {modF} from '../../text/newton.js';
 import {legacyBridge as S3, beamN, beamStep, beamChord} from './surface3d.js';
 
 const TAU=Math.PI*2,RED='#ff1a1a',CRED='#d62728',CBLUE='#2f6fd6',CGRN='#2ca02c',BRN='#8b4513',GRY='#808080',HALO='rgba(255,255,255,.75)';
+/* v3.3: SECC = colore del piano di sezione (stesso valore di section.js, costante duplicata come le altre); CONE_K = scala del cono sull'asse Re rispetto alla 3.2 (−60%) */
+const SECC='#d100d1',CONE_K=.4;
 const GLIDS=['p-sm','p-mt','p-lu','p-ld','p-bu','p-bd','p-lu-i','p-ld-i','p-bu-i','p-bd-i','p-lm'];
 
 /* inviluppo convesso (catena monotona) di punti [x,y]: sagoma dei solidi proiettati */
@@ -31,6 +34,32 @@ function hull2(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)
  for(const p of P){while(L.length>1&&cr(L[L.length-2],L[L.length-1],p)<=0)L.pop();L.push(p)}
  for(let i=P.length-1;i>=0;i--){const p=P[i];while(U.length>1&&cr(U[U.length-2],U[U.length-1],p)<=0)U.pop();U.push(p)}
  L.pop();U.pop();return L.concat(U)}
+/* ---- v3.3: funzioni pure (testate in tests/unit/overlay2d-depth.test.mjs) ---- */
+/* test di copertura con bias proporzionale alla pendenza locale (come il polygon offset slope-scaled): z = buffer di rasterDepth W×H, (x,y) pixel del buffer, d profondità del campione, e tolleranza di base.
+   Il campione è coperto se la superficie lo precede di più di e + SLOPE_K·(massima differenza di profondità coi 4 vicini, limitata a SLOPE_CAP): dove la superficie è ripida (pareti, picchi) o la curva giace sulla superficie stessa, l'errore di campionamento cresce con la pendenza e una tolleranza fissa dà lo sfarfallio (z-fighting). */
+export const SLOPE_K=1.5,SLOPE_CAP=.12;
+export function isCovered(z,W,H,x,y,d,e){if(x<0||y<0||x>=W||y>=H)return false;const i=y*W+x,s=z[i];if(!(s<Infinity))return false;let g=0;
+ const nb=j=>{const v=z[j];if(v<Infinity){const q=Math.abs(v-s);if(q>g)g=q}};
+ if(x>0)nb(i-1);if(x<W-1)nb(i+1);if(y>0)nb(i-W);if(y<H-1)nb(i+W);
+ return s<d-(e+SLOPE_K*Math.min(g,SLOPE_CAP))}
+/* filtro anti-sfarfallio: un campione isolato con stato opposto a quello dei due vicini (uguali tra loro) lo prende; lavora sull'array originale, senza cascata */
+export const smoothCov=c=>{const o=c.slice();for(let k=1;k<c.length-1;k++)if(c[k-1]===c[k+1]&&c[k]!==c[k-1])o[k]=c[k-1];return o};
+/* profondità dei piani del fascio: DEPTH_BINS fasce dal primo piano (0) allo sfondo; d maggiore = più lontano. Fascia 0 = stile della 3.2 */
+export const DEPTH_BINS=10,FADE={w:.55,a:.6,s:.75,span:.5};
+export const depthBin=(d,dN,dF)=>{if(!(dF>dN))return 0;return Math.max(0,Math.min(DEPTH_BINS-1,Math.floor((d-dN)/(dF-dN)*DEPTH_BINS)))};
+export const depthFade=b=>b/(DEPTH_BINS-1);
+/* intervallo [dN, dF] della sfumatura, misurato sui campioni visibili del fascio (pcs = [{S, cv}]): dN è il campione più vicino (fascia 0 = stile pieno), dF almeno dN + minSpan così un fascio visto quasi dall'alto non si sfuma tutto; null senza campioni visibili */
+export function depthRange(pcs,minSpan){let dN=Infinity,dF=-Infinity;for(const{S,cv}of pcs)for(let k=0;k<S.length;k++){if(cv[k])continue;const d=S[k][2];if(d<dN)dN=d;if(d>dF)dF=d}
+ return dN===Infinity?null:{dN,dF:Math.max(dF,dN+(minSpan>0?minSpan:0))}}
+export const fadeWidth=(w,k)=>w*(1-FADE.w*k);
+const COLC=new Map();
+function parseCol(c){let m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);if(m)return[parseInt(m[1],16),parseInt(m[2],16),parseInt(m[3],16),1];
+ m=/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(c);return m?[+m[1],+m[2],+m[3],m[4]===undefined?1:+m[4]]:null}
+/* colore sfumato per la fascia di profondità k∈[0,1]: desatura verso il grigio di pari luminanza e abbassa l'opacità; k=0 restituisce il colore invariato */
+export function fadeColor(c,k){if(!(k>0))return c;const key=c+'|'+k;let r=COLC.get(key);if(r)return r;const q=parseCol(c);if(!q)return c;
+ const L=.299*q[0]+.587*q[1]+.114*q[2],s=FADE.s*k,ch=v=>Math.round(v+(L-v)*s);
+ r=`rgba(${ch(q[0])},${ch(q[1])},${ch(q[2])},${+(q[3]*(1-FADE.a*k)).toFixed(3)})`;COLC.set(key,r);return r}
+
 /* z-buffer a bassa risoluzione: vx, vy (pixel del buffer) e vd (profondità) per vertice, tri = terne di indici; restituisce Float32Array W×H con la profondità minima (Infinity dove non c'è superficie). Serve a nascondere le curve coperte dalla superficie. */
 export function rasterDepth(W,H,vx,vy,vd,tri){const z=new Float32Array(W*H).fill(Infinity);
  for(let t=0;t<tri.length;t+=3){const i=tri[t],j=tri[t+1],k=tri[t+2],x0=vx[i],y0=vy[i],x1=vx[j],y1=vy[j],x2=vx[k],y2=vy[k],den=(y1-y2)*(x0-x2)+(x2-x1)*(y0-y2);if(!den)continue;
@@ -44,8 +73,8 @@ const mxA=(a,m=1e-9)=>{for(let i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m};
 /* T1.2: altezza di un campione di curva: 'm' = |f|, 'r' = Re f e 'i' = Im f con segno (stessa scala logaritmica/lineare della superficie) */
 const hq=(kd,x)=>{if(kd==='m')return hm(Math.hypot(x.re,x.im));const v=kd==='r'?x.re:x.im;return(v<0?-1:1)*hm(Math.abs(v))};
 /* verso positivo degli assi (T1.2), stesso colore degli assi e piccoli: cono sulla punta dell'asse Re (solido 3D con la base in ombra), freccia aperta piatta sul piano di Gauss sulla punta dell'asse Im */
-const coneRe=(Ya,u,xOff,col,ink)=>{const N=14,rb=.028,base=[];for(let k=0;k<N;k++){const t=TAU*k/N;base.push(proj(1,Ya+rb*Math.cos(t),rb*Math.sin(t),xOff))}
- const tip=proj(1.09,Ya,0,xOff);sg.save();sg.fillStyle=col;sg.beginPath();hull2([tip,...base]).forEach((p,i)=>i?sg.lineTo(p[0],p[1]):sg.moveTo(p[0],p[1]));sg.closePath();sg.fill();
+const coneRe=(Ya,u,xOff,col,ink)=>{const N=14,rb=.028*CONE_K,base=[];for(let k=0;k<N;k++){const t=TAU*k/N;base.push(proj(1,Ya+rb*Math.cos(t),rb*Math.sin(t),xOff))}
+ const tip=proj(1+.09*CONE_K,Ya,0,xOff);sg.save();sg.fillStyle=col;sg.beginPath();hull2([tip,...base]).forEach((p,i)=>i?sg.lineTo(p[0],p[1]):sg.moveTo(p[0],p[1]));sg.closePath();sg.fill();
  sg.globalAlpha=.35;sg.fillStyle=ink;sg.beginPath();base.forEach((p,i)=>i?sg.lineTo(p[0],p[1]):sg.moveTo(p[0],p[1]));sg.closePath();sg.fill();sg.restore()};
 const arrowIm=(Xa,u,xOff,col)=>{const w=.035,S=proj(Xa,1,0,xOff),A=proj(Xa-w,1,0,xOff),B=proj(Xa,1.07,0,xOff),C=proj(Xa+w,1,0,xOff);
  sg.save();sg.strokeStyle=col;sg.lineWidth=1.6*u;sg.lineJoin='round';sg.lineCap='round';sg.beginPath();sg.moveTo(S[0],S[1]);sg.lineTo(B[0],B[1]);sg.moveTo(A[0],A[1]);sg.lineTo(B[0],B[1]);sg.lineTo(C[0],C[1]);sg.stroke();sg.restore()};
@@ -58,8 +87,20 @@ function occBuild(xOff){if(!state.s3.hid||state.s3.showSurf===false||!S3.hasMesh
  for(let k=0;k<n;k++){const s=proj(g.XN[k],g.YN[k],g.HT[k],xOff);vx[k]=s[0]*sc;vy[k]=s[1]*sc;vd[k]=s[2]}
  for(const q of g.QD){const Q=q.P;if(gh&&Q.every(i=>g.MV[i]>state.s3.lv))continue;for(let t=1;t<Q.length-1;t++)tri.push(Q[0],Q[t],Q[t+1])}
  ZB={HT:g.HT,QD:g.QD,nums,sc,W,H:Hh,z:rasterDepth(W,Hh,vx,vy,vd,tri)};return ZB}
-const covered=(s,e)=>{if(!OCC)return false;const x=(s[0]*OCC.sc)|0,y=(s[1]*OCC.sc)|0;return x>=0&&y>=0&&x<OCC.W&&y<OCC.H&&OCC.z[y*OCC.W+x]<s[2]-e};
-const strokeCurve=(P,kd,col,dash,w,u,xOff)=>{sg.beginPath();sg.setLineDash(dash);let pen=false;const e=kd==='m'?.07:.045;for(let k=0;k<P.length;k++){const x=P[k],s=proj((x.x-state.s3.cx3)/state.s3.R,(x.y-state.s3.cy3)/state.s3.R,hq(kd,x),xOff);if(covered(s,e)){pen=false;continue}pen?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1]);pen=true}sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
+const covered=(s,e)=>{if(!OCC)return false;return isCovered(OCC.z,OCC.W,OCC.H,(s[0]*OCC.sc)|0,(s[1]*OCC.sc)|0,s[2],e)};
+/* campioni proiettati di una curva e stato coperto/visibile (con filtro anti-sfarfallio): calcolati una volta e usati sia per l'alone sia per il tratto */
+const prepCurve=(P,kd,xOff)=>{const e=kd==='m'?.07:.045,S=new Array(P.length),cv=new Array(P.length);for(let k=0;k<P.length;k++){const x=P[k];S[k]=proj((x.x-state.s3.cx3)/state.s3.R,(x.y-state.s3.cy3)/state.s3.R,hq(kd,x),xOff);cv[k]=covered(S[k],e)}return{S,cv:smoothCov(cv)}};
+/* senza dep: un solo tracciato (come nella 3.2). Con dep={dN,dF} (fascio, v3.3): i segmenti sono raggruppati in DEPTH_BINS fasce di profondità e tracciati dal fondo al primo piano, con spessore, opacità e saturazione che calano gradualmente con la distanza; la fascia più vicina ha lo stile pieno. */
+const strokePrep=(pc,col,dash,w,u,dep)=>{const{S,cv}=pc,n=S.length;
+ if(!dep){sg.beginPath();sg.setLineDash(dash);let pen=false;for(let k=0;k<n;k++){if(cv[k]){pen=false;continue}pen?sg.lineTo(S[k][0],S[k][1]):sg.moveTo(S[k][0],S[k][1]);pen=true}sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([]);return}
+ const bk=Array.from({length:DEPTH_BINS},()=>[]);
+ for(let k=1;k<n;k++)if(!cv[k-1]&&!cv[k])bk[depthBin((S[k-1][2]+S[k][2])/2,dep.dN,dep.dF)].push(k);
+ sg.setLineDash(dash);
+ for(let b=DEPTH_BINS-1;b>=0;b--){const L=bk[b];if(!L.length)continue;const f=depthFade(b);sg.beginPath();let pv=-2;for(const k of L){if(k!==pv+1)sg.moveTo(S[k-1][0],S[k-1][1]);sg.lineTo(S[k][0],S[k][1]);pv=k}sg.strokeStyle=fadeColor(col,f);sg.lineWidth=fadeWidth(w,f)*u;sg.stroke()}
+ sg.setLineDash([])};
+const strokeCurve=(P,kd,col,dash,w,u,xOff)=>strokePrep(prepCurve(P,kd,xOff),col,dash,w,u,null);
+/* estensione in profondità del dominio (contorno a quota 0): è il minimo, in proporzione, dell'intervallo della sfumatura */
+function bdSpan(xOff){let a=Infinity,b=-Infinity;for(const p of S3.geo().BD){const d=proj(p[0],p[1],0,xOff)[2];if(d<a)a=d;if(d>b)b=d}return b>a?b-a:0}
 /* fascio di sezioni parallele: due famiglie di piani verticali. A: paralleli alla sezione corrente (d_k = d + k·Δ, k≠0; il piano k=0 è la sezione principale). B: perpendicolari alla sezione, cioè paralleli alla sezione del piano immaginario (t_k = k·Δ, k da −N a N; il piano k=0 passa per t=0).
    Campioni ricalcolati solo se cambiano f(z), finestra, sezione o N (le altezze si calcolano al disegno). */
 let BC=null;
@@ -74,12 +115,14 @@ function drawBeam(u,xOff){if(!state.s3.pbm)return;const re=state.s3.re3!==false,
  const pl=use('section').plane(),rot=!(pl.d===0&&pl.thetaDeg%360===0),V=beamData(pl,beamN(state.s3.pbn)),dR=[6*u,5*u],dI=[.1*u,6*u],jb=[];
  if(rot){if(re)jb.push([V.A,'r',BRN,dR,1.5]);if(im)jb.push([V.A,'i',GRY,dI,2])}
  else{if(re)jb.push([V.A,'r',CRED,dR,1.5]);if(im)jb.push([V.B,'i',CGRN,dI,2])}
- for(const[fam,kd,col,dash,wd]of jb)for(const P of fam){if(rot)strokeCurve(P,kd,HALO,dash,wd+2.4,u,xOff);strokeCurve(P,kd,col,dash,wd,u,xOff)}}
+ const it=[];for(const[fam,kd,col,dash,wd]of jb)for(const P of fam)it.push({pc:prepCurve(P,kd,xOff),col,dash,wd});
+ const dep=depthRange(it.map(x=>x.pc),FADE.span*bdSpan(xOff))||{dN:0,dF:0};
+ for(const x of it){if(rot)strokePrep(x.pc,HALO,x.dash,x.wd+2.4,u,dep);strokePrep(x.pc,x.col,x.dash,x.wd,u,dep)}}
 function drawSurf2D(ph){h.pre();sg=ph==='bg'?bg:sf;const xOff=S3.setCam(),{CW,CH}=S3.cam(),{HT,BD,mmax}=S3.geo();const cv=use('section').curve3D(),tm=cv.tm,XS=ph==='bg'?null:cv.pts;const u=h.dpr(),zc=hm(state.s3.lv),ink=css('--fg'),mut=css('--mut');sg.clearRect(0,0,CW,CH);sg.lineJoin='round';sg.lineCap='round';sg.font=`${12*u}px system-ui`;sg.textBaseline='middle';
  const ln=(P,Q,col,w,dash)=>{const a=proj(...P,xOff),b=proj(...Q,xOff);sg.beginPath();sg.setLineDash(dash||[]);sg.moveTo(a[0],a[1]);sg.lineTo(b[0],b[1]);sg.strokeStyle=col;sg.lineWidth=w*u;sg.stroke();sg.setLineDash([])};
  const tx=(P,s,col,al)=>{const a=proj(...P,xOff);sg.fillStyle=col;sg.textAlign=al||'center';sg.fillText(s,a[0],a[1])};
  if(ph!=='fg'){sg.beginPath();BD.forEach((p,k)=>{const s=proj(p[0],p[1],0,xOff);k?sg.lineTo(s[0],s[1]):sg.moveTo(s[0],s[1])});sg.closePath();sg.strokeStyle=mut;sg.lineWidth=u;sg.stroke();
- {const Ya=-state.s3.cy3/state.s3.R,Xa=-state.s3.cx3/state.s3.R;if(Math.abs(Ya)<=1){ln([-1,Ya,0],[1,Ya,0],mut,1,[4*u,4*u]);coneRe(Ya,u,xOff,mut,ink);tx([1.22,Ya,0],'Re(z)',ink)}if(Math.abs(Xa)<=1){ln([Xa,state.s3.half?0:-1,0],[Xa,1,0],mut,1,[4*u,4*u]);arrowIm(Xa,u,xOff,mut);tx([Xa,1.2,0],'Im(z)',ink)}}
+ {const Ya=-state.s3.cy3/state.s3.R,Xa=-state.s3.cx3/state.s3.R;if(Math.abs(Ya)<=1){ln([-1,Ya,0],[1,Ya,0],mut,1,[4*u,4*u]);coneRe(Ya,u,xOff,SECC,ink);tx([1.22,Ya,0],'Re(z)',ink)}if(Math.abs(Xa)<=1){ln([Xa,state.s3.half?0:-1,0],[Xa,1,0],mut,1,[4*u,4*u]);arrowIm(Xa,u,xOff,mut);tx([Xa,1.2,0],'Im(z)',ink)}}
  if(state.s3.cx3||state.s3.cy3){sg.save();sg.font=`${12*u}px system-ui`;sg.textAlign='right';sg.textBaseline='bottom';sg.fillStyle=mut;sg.fillText('Centro '+tfc(state.s3.cx3,state.s3.cy3),CW-10*u,CH-8*u);sg.restore()}
  {const XA=-1.18,top=mxA(HT,-Infinity),hl=(P,s,col,al)=>{const a=proj(...P,xOff);sg.lineWidth=3.5*u;sg.strokeStyle=css('--card');sg.textAlign=al;sg.strokeText(s,a[0],a[1]);sg.fillStyle=col;sg.fillText(s,a[0],a[1])};let fmn=0;if(state.s3.showR)for(const q of cv.pts)if(q.k>=0&&q.k%2===0)fmn=Math.min(fmn,q.re);
   const cand=state.s3.lg?Array.from({length:30},(_,k)=>[1,2,5][k%3]*10**(Math.floor(k/3)-1)).filter(v=>hm(v)<=top):ticks(0,mmax).filter(v=>v>0&&hm(v)<=top+1e-9),tk=[[0,0]],ng=[];let last=0;

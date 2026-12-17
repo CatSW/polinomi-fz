@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Stefano Vesco (IK0VCK) - CatSW. All rights reserved.
 # License: MIT
-# Version 1.4 - 2026-12-16
+# Version 1.5 - 2026-12-16
 """Cattura e verifica dei golden dell'Esploratore di polinomi (S0 della 3.0).
 
   capture_golden.py                       cattura dalla baseline 2.9 -> tests/golden/golden-2.9.json
-  capture_golden.py --app URL [--golden F]  cattura dall'app indicata (es. http://127.0.0.1:8000/Esploratore_di_Polinomi.html) -> F (default: tests/golden/golden-3.2.json)
-  capture_golden.py --check [--app FILE|URL] [--golden F]  confronta l'app (default: Esploratore_di_Polinomi.html) col golden (default: golden-3.2.json);
+  capture_golden.py --app URL [--golden F]  cattura dall'app indicata (es. http://127.0.0.1:8000/Esploratore_di_Polinomi.html) -> F (default: tests/golden/golden-3.3.json)
+  capture_golden.py --check [--app FILE|URL] [--golden F]  confronta l'app (default: Esploratore_di_Polinomi.html) col golden (default: golden-3.3.json);
                                           con URL http(s) (es. python -m http.server) prova la versione modulare
   capture_golden.py --repeat              cattura due volte e misura la ripetibilita' (nessuna scrittura)
 
 Sezioni: pure (funzioni pure, solo app con i globali del monolite), json (export/import/link #v=),
 layout (misure a 1400x900 e 390x844 touch), fingerprints (impronte dei tre canvas, legate al browser),
 console (errori e avvisi).
-T1.2 (v1.4): il riferimento è il golden 3.2, catturato dall'app dopo averne verificato il funzionamento (unit, e2e, equivalenza di resa con la baseline a parità di vista: FromLlm-T1_2-golden32). Il golden 2.9 resta valido solo con la sua logica (--golden tests/golden/golden-2.9.json: riferimento ricatturato dalla baseline nel browser corrente). Con un golden 3.x e un browser diverso da quello della cattura, layout, impronte e console NON si confrontano (esito PARZIALE, da rigenerare dopo la verifica). Sezione scene32: per ogni scenario delle funzioni 3.2 (Re f/Im f, fascio di sezioni, superficie e piano di quota spenti, linee coperte) i tratti disegnati sui canvas 2D del 3D, contati per colore, spessore e tratteggio (deterministici, confronto esatto in ogni browser), e l'impronta del riquadro 3D (legata al browser).
+T1.2.1 (v1.5): il riferimento è il golden 3.3 (cono sull'asse Re, linee del fascio sfumate con la profondità, test di copertura con bias di pendenza), catturato dopo unit ed e2e verdi; il golden 3.2 resta nel repository come storico (--golden tests/golden/golden-3.2.json).
+T1.2 (v1.4): il riferimento era il golden 3.2, catturato dall'app dopo averne verificato il funzionamento (unit, e2e, equivalenza di resa con la baseline a parità di vista: FromLlm-T1_2-golden32). Il golden 2.9 resta valido solo con la sua logica (--golden tests/golden/golden-2.9.json: riferimento ricatturato dalla baseline nel browser corrente). Con un golden 3.x e un browser diverso da quello della cattura, layout, impronte e console NON si confrontano (esito PARZIALE, da rigenerare dopo la verifica). Sezione scene32: per ogni scenario delle funzioni 3.2 (Re f/Im f, fascio di sezioni, superficie e piano di quota spenti, linee coperte) i tratti disegnati sui canvas 2D del 3D, contati per colore, spessore e tratteggio (deterministici, confronto esatto in ogni browser), e l'impronta del riquadro 3D (legata al browser).
 T5.2b: con l'app modulare, link_load_export si confronta con la grafica attesa dal link (nella baseline 2.9 il link caricato all'avvio ignora «graphics»: difetto corretto), non con la baseline. Requisiti: pip install playwright pillow; playwright install chromium.
 """
 import argparse, base64, copy, io, json, os, platform, re, sys
@@ -32,7 +33,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "tests" / "baseline" / "Esploratore_di_Polinomi-2.9.html"
 GOLDEN_29 = ROOT / "tests" / "golden" / "golden-2.9.json"
-GOLDEN = ROOT / "tests" / "golden" / "golden-3.2.json"
+GOLDEN = ROOT / "tests" / "golden" / "golden-3.3.json"
 APP = ROOT / "Esploratore_di_Polinomi.html"
 TOLLM = Path.home() / "Downloads" / "ToLlm.txt"
 
@@ -528,7 +529,7 @@ def main():
         # T1.1: con --app il golden si cattura dall'app indicata (URL http per la versione modulare); senza --app, dalla baseline 2.9
         src = BASELINE if not a.app else (a.app if a.app.startswith(("http://", "https://")) else Path(a.app))
         g = capture(src)
-        gpath = a.golden or str(GOLDEN if a.app else GOLDEN_29)      # senza --app si cattura la baseline: va nel golden 2.9, mai sul 3.2
+        gpath = a.golden or str(GOLDEN if a.app else GOLDEN_29)      # senza --app si cattura la baseline: va nel golden 2.9, mai sul 3.3
         Path(gpath).parent.mkdir(parents=True, exist_ok=True)
         Path(gpath).write_text(json.dumps(g, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         L += [f"golden scritto: {gpath}", f"browser: {g['meta']['browser']}", f"console: {g['console'] or 'pulita'}"]

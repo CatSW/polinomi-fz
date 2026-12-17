@@ -18,7 +18,7 @@ import {$, bus, listPersist, provide} from '../core/kernel.js';
 import {cmul, effDeg, expandPages, leadOf, zeroA} from '../core/poly-math.js';
 import {ParseErr, parsePoly, polyText} from '../text/poly-text.js';
 
-export const APPV='3.2';
+export const APPV='3.3';
 const CLIM=1e6;
 /* Vista (T4.5): quattro sotto-fette, una per modulo proprietario dei controlli. Le fasi di set() si alternano tra moduli (R, poi Newton, poi quota…): l'ordine di VIEW_SEQ è quello di applyView della 2.9 e non va cambiato senza un test che ne dimostri l'indifferenza. */
 export const VIEW_SLICES=['view.s3','view.pl','view.sec','view.ui'];
@@ -32,7 +32,7 @@ export const JS_=(o,d=0)=>{if(o===null||typeof o!=='object'||Array.isArray(o)||d
 const optOKdom=(id,v)=>typeof v==='string'&&[...$(id).options].some(q=>q.value===v);
 export function normView(v,cur,optOK=optOKdom){const o={},fin=x=>typeof x==='number'&&isFinite(x),num=(x,a,b)=>fin(x)?Math.max(a,Math.min(b,x)):undefined,bool=x=>typeof x==='boolean'?x:undefined,set=(k,x)=>{if(x!==undefined)o[k]=x};
  if(!v||typeof v!=='object')return o;
- set('R',num(v.R,.1,100));set('level',num(v.level,.05,1e9));set('height',num(v.height,.2,2));set('offset',num(v.offset,-.5,.5));if(v.domain==='polar'||v.domain==='cartesian')o.domain=v.domain;set('halfPlane',bool(v.halfPlane));
+ set('R',num(v.R,.1,100));set('level',num(v.level,0,1e9));set('height',num(v.height,.2,2));set('offset',num(v.offset,-.5,.5));if(v.domain==='polar'||v.domain==='cartesian')o.domain=v.domain;set('halfPlane',bool(v.halfPlane));
  for(const[k,id]of[['aboveLevel','up'],['phasePalette','pp'],['layout','gl']])if(optOK(id,v[k]))o[k]=v[k];
  for(const k of['bands','logHeight','realCurves3D','autoRotate','animate','sectionVisible'])set(k,bool(v[k]));
  const n=v.newton;if(n&&typeof n==='object'){const r=Object.assign({},cur.newton);let c=0;if(bool(n.on)!==undefined){r.on=n.on;c=1}if(fin(n.iterations)){r.iterations=Math.round(Math.max(4,Math.min(40,n.iterations)));c=1}if(optOK('pb',n.basinPalette)){r.basinPalette=n.basinPalette;c=1}if(c)o.newton=r}

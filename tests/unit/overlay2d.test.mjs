@@ -24,7 +24,7 @@ globalThis.Event = class { constructor(t) { this.type = t } };
 const {mountView, provide} = await import('../../src/core/kernel.js');
 const {state, setPoly, getAnalysis} = await import('../../src/core/state.js');
 const {legacyBridge: S3, beamN, beamStep, beamChord} = await import('../../src/views/surface3d/surface3d.js');
-const {rasterDepth} = await import('../../src/views/surface3d/overlay2d.js');
+const {rasterDepth, fadeColor, fadeWidth, depthFade, DEPTH_BINS} = await import('../../src/views/surface3d/overlay2d.js');
 const {initOverlay2d} = await import('../../src/views/surface3d/overlay2d.js');
 const {colorAt} = await import('../../src/shared/basin-color.js');
 
@@ -105,6 +105,10 @@ test('setGL3: senza WebGL2 segna #w3, scrive la didascalia, disabilita i control
 /* ---- T1.2: Re f / Im f cumulabili, fascio di sezioni parallele, depth test ---- */
 const strokes = log => { let st, w; const out = []; for (const [n, a] of log) { if (n === '=strokeStyle') st = a[0]; else if (n === '=lineWidth') w = a[0]; else if (n === 'stroke') out.push({st, w}); } return out };
 const cnt = (log, st, w) => strokes(log).filter(x => x.st === st && x.w === w).length;
+/* v3.3: le curve del fascio sono tracciate a fasce di profondità con stile sfumato. Una curva = quanto sta tra un setLineDash non vuoto e il setLineDash([]) successivo; si riconosce dalla famiglia di stile (colore e spessore di una qualunque fascia) */
+const groups = log => { let st, w, cur = null; const out = []; for (const [n, a] of log) { if (n === '=strokeStyle') st = a[0]; else if (n === '=lineWidth') w = a[0]; else if (n === 'setLineDash') { if (!cur && a[0].length) cur = {strokes: []}; else if (cur && !a[0].length) { out.push(cur); cur = null } } else if (n === 'stroke' && cur) cur.strokes.push({st, w}) } return out };
+const inFam = (s, c, w) => { for (let b = 0; b < DEPTH_BINS; b++) { const k = depthFade(b); if (s.st === fadeColor(c, k) && s.w === fadeWidth(w, k)) return true } return false };
+const cntC = (log, c, w) => groups(log).filter(g => g.strokes.length && g.strokes.every(s => inFam(s, c, w))).length;
 const drawFg = () => { reset(); OV.drawSurf2D('fg'); return fgLog.slice() };
 const CR = '#d62728', CG = '#2ca02c', CB = '#2f6fd6', BR = '#8b4513', GY = '#808080', HL = 'rgba(255,255,255,.75)';
 const near = (a, b) => Math.abs(a - b) < 1e-9;
@@ -139,27 +143,27 @@ test('curve di sezione nel 3D: |f| blu e Re f rosso come prima, Im f verde punti
 
 test('fascio, sezione sull\'asse reale: Re f rosso su N piani per lato paralleli alla sezione (senza quello principale), Im f verde sui piani paralleli all\'asse immaginario (compreso quello per t = 0)', () => {
   Object.assign(state.s3, {re3: true, im3: false, pbm: false, pbn: 5, R: 1.8, hid: false}); PLANE = {u: [1, 0], d: 0, thetaDeg: 0};
-  assert.equal(cnt(drawFg(), CR, 1.5), 0, 'fascio spento: nessuna traccia');
+  assert.equal(cntC(drawFg(), CR, 1.5), 0, 'fascio spento: nessuna traccia');
   state.s3.pbm = true;
-  let l = drawFg(); assert.equal(cnt(l, CR, 1.5), 10); assert.equal(cnt(l, CG, 2), 0, 'Im f spento: nessun verde');
-  assert.equal(cnt(l, BR, 1.5) + cnt(l, GY, 2) + cnt(l, HL, 1.5 + 2.4), 0, 'né marrone né grigio con la sezione sull\'asse reale');
-  Object.assign(state.s3, {re3: false, im3: true}); l = drawFg(); assert.equal(cnt(l, CR, 1.5), 0); assert.equal(cnt(l, CG, 2), 11);
-  Object.assign(state.s3, {re3: true, im3: true}); l = drawFg(); assert.equal(cnt(l, CR, 1.5), 10); assert.equal(cnt(l, CG, 2), 11, 'cumulabili');
-  state.s3.pbn = 6; l = drawFg(); assert.equal(cnt(l, CR, 1.5), 12); assert.equal(cnt(l, CG, 2), 13);
-  state.s3.pbn = 15; l = drawFg(); assert.equal(cnt(l, CR, 1.5), 30, 'N = 15, Δ = R/16: il piano più esterno a 15Δ = 1,69 < R, tutti dentro la finestra'); assert.equal(cnt(l, CG, 2), 31);
-  Object.assign(state.s3, {re3: false, im3: false}); l = drawFg(); assert.equal(cnt(l, CR, 1.5) + cnt(l, CG, 2), 0, 'né Re né Im: nessuna traccia');
+  let l = drawFg(); assert.equal(cntC(l, CR, 1.5), 10); assert.equal(cntC(l, CG, 2), 0, 'Im f spento: nessun verde');
+  assert.equal(cntC(l, BR, 1.5) + cntC(l, GY, 2) + cntC(l, HL, 1.5 + 2.4), 0, 'né marrone né grigio con la sezione sull\'asse reale');
+  Object.assign(state.s3, {re3: false, im3: true}); l = drawFg(); assert.equal(cntC(l, CR, 1.5), 0); assert.equal(cntC(l, CG, 2), 11);
+  Object.assign(state.s3, {re3: true, im3: true}); l = drawFg(); assert.equal(cntC(l, CR, 1.5), 10); assert.equal(cntC(l, CG, 2), 11, 'cumulabili');
+  state.s3.pbn = 6; l = drawFg(); assert.equal(cntC(l, CR, 1.5), 12); assert.equal(cntC(l, CG, 2), 13);
+  state.s3.pbn = 15; l = drawFg(); assert.equal(cntC(l, CR, 1.5), 30, 'N = 15, Δ = R/16: il piano più esterno a 15Δ = 1,69 < R, tutti dentro la finestra'); assert.equal(cntC(l, CG, 2), 31);
+  Object.assign(state.s3, {re3: false, im3: false}); l = drawFg(); assert.equal(cntC(l, CR, 1.5) + cntC(l, CG, 2), 0, 'né Re né Im: nessuna traccia');
   Object.assign(state.s3, {re3: true, im3: false, pbn: 5});
 });
 
 test('fascio, sezione diversa dall\'asse reale: solo i piani paralleli alla sezione, Re f marrone e Im f grigio con alone bianco; piani fuori finestra saltati', () => {
   Object.assign(state.s3, {re3: true, im3: false, pbm: true, pbn: 5, R: 1.8});
   PLANE = {u: [Math.cos(.5), Math.sin(.5)], d: .2, thetaDeg: 28.6479};
-  let l = drawFg(); assert.equal(cnt(l, BR, 1.5), 10); assert.equal(cnt(l, HL, 1.5 + 2.4), 10); assert.equal(cnt(l, CR, 1.5) + cnt(l, CG, 2), 0, 'né rosso né verde');
-  Object.assign(state.s3, {re3: false, im3: true}); l = drawFg(); assert.equal(cnt(l, GY, 2), 10, 'Im f: stessi piani, in grigio'); assert.equal(cnt(l, HL, 2 + 2.4), 10); assert.equal(cnt(l, BR, 1.5), 0);
-  Object.assign(state.s3, {re3: true, im3: true}); l = drawFg(); assert.equal(cnt(l, BR, 1.5), 10); assert.equal(cnt(l, GY, 2), 10, 'cumulabili');
+  let l = drawFg(); assert.equal(cntC(l, BR, 1.5), 10); assert.equal(cntC(l, HL, 1.5 + 2.4), 10); assert.equal(cntC(l, CR, 1.5) + cntC(l, CG, 2), 0, 'né rosso né verde');
+  Object.assign(state.s3, {re3: false, im3: true}); l = drawFg(); assert.equal(cntC(l, GY, 2), 10, 'Im f: stessi piani, in grigio'); assert.equal(cntC(l, HL, 2 + 2.4), 10); assert.equal(cntC(l, BR, 1.5), 0);
+  Object.assign(state.s3, {re3: true, im3: true}); l = drawFg(); assert.equal(cntC(l, BR, 1.5), 10); assert.equal(cntC(l, GY, 2), 10, 'cumulabili');
   PLANE = {u: [1, 0], d: .4, thetaDeg: 0}; Object.assign(state.s3, {re3: true, im3: false}); l = drawFg();
-  assert.equal(cnt(l, BR, 1.5), 9, 'd ≠ 0 con θ = 0 non è l\'asse reale; il piano a 0,4 + 5·0,3 = 1,9 > R è fuori finestra');
-  PLANE = {u: [1, 0], d: 0, thetaDeg: 360}; l = drawFg(); assert.equal(cnt(l, CR, 1.5), 10, 'θ = 360° con d = 0 è ancora l\'asse reale');
+  assert.equal(cntC(l, BR, 1.5), 9, 'd ≠ 0 con θ = 0 non è l\'asse reale; il piano a 0,4 + 5·0,3 = 1,9 > R è fuori finestra');
+  PLANE = {u: [1, 0], d: 0, thetaDeg: 360}; l = drawFg(); assert.equal(cntC(l, CR, 1.5), 10, 'θ = 360° con d = 0 è ancora l\'asse reale');
   PLANE = {u: [1, 0], d: 0, thetaDeg: 0}; state.s3.pbm = false;
 });
 
@@ -179,7 +183,13 @@ test('assi: piccolo cono sulla punta positiva di Re, freccia aperta piatta sulla
   reset(); OV.drawSurf2D('bg');
   assert.equal(bgLog.filter(c => c[0] === 'fill').length, 2, 'cono: sagoma + base in ombra');
   assert.equal(cnt(bgLog, '#444', 1.6), 1, 'freccia di Im: un tracciato nel colore degli assi');
-  assert.ok(bgLog.some(c => c[0] === '=fillStyle' && c[1][0] === '#444'), 'cono nel colore degli assi');
+  assert.ok(bgLog.some(c => c[0] === '=fillStyle' && c[1][0] === '#d100d1'), 'cono nel colore del piano di sezione (fucsia)');
+  /* dimensione: 40% di quella della 3.2 (−60%); sagoma = primo fill, riferimento = cono della 3.2 proiettato con la stessa camera */
+  const diag = pts => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
+  const fi = bgLog.findIndex(c => c[0] === 'fill'), bi = bgLog.slice(0, fi).map(c => c[0]).lastIndexOf('beginPath');
+  const cone = bgLog.slice(bi, fi).filter(c => c[0] === 'moveTo' || c[0] === 'lineTo').map(c => c[1]);
+  const xO = S3.setCam(), ref = [S3.proj(1.09, 0, 0, xO)]; for (let k = 0; k < 14; k++) { const t = 2 * Math.PI * k / 14; ref.push(S3.proj(1, .028 * Math.cos(t), .028 * Math.sin(t), xO)) }
+  const ratio = diag(cone) / diag(ref); assert.ok(ratio > .36 && ratio < .44, 'rapporto con il cono della 3.2: ' + ratio);
   const lbl = bgLog.filter(c => c[0] === 'fillText').map(c => c[1][0]); assert.ok(lbl.includes('Re(z)') && lbl.includes('Im(z)'), 'etichette ancora presenti');
   state.s3.cy3 = 5 * state.s3.R; reset(); OV.drawSurf2D('bg');
   assert.equal(bgLog.filter(c => c[0] === 'fill').length, 0, 'asse Re fuori finestra: niente cono'); assert.equal(cnt(bgLog, '#444', 1.6), 1, 'Im resta');
@@ -205,7 +215,8 @@ test('depth test (s3.hid): stesse curve ma segmenti coperti omessi; senza superf
   Object.assign(state.s3, {re3: true, im3: true, pbm: true, pbn: 15, R: 1.8, showR: true, hid: false, showSurf: true}); PLANE = {u: [1, 0], d: 0, thetaDeg: 0};
   const n = log => log.filter(c => c[0] === 'lineTo').length;
   const off = drawFg(), nOff = n(off); state.s3.hid = true;
-  const on = drawFg(); assert.equal(strokes(on).length, strokes(off).length, 'stesso numero di tracciati');
+  const nd = log => log.filter(c => c[0] === 'setLineDash').length;
+  const on = drawFg(); assert.equal(nd(on), nd(off), 'stesso numero di tracciati (ogni curva apre e chiude un tratteggio, anche se non ha tratti visibili)'); assert.equal(groups(on).length, groups(off).length);
   assert.ok(n(on) <= nOff, 'mai più segmenti con il depth test'); assert.ok(n(on) < nOff, 'con 61 curve almeno un tratto è dietro la superficie: ' + n(on) + ' vs ' + nOff);
   state.s3.showSurf = false; const noSurf = drawFg(); assert.equal(n(noSurf), nOff, 'superficie spenta: nessuna occlusione');
   state.s3.hid = false; state.s3.showSurf = true; assert.equal(n(drawFg()), nOff);

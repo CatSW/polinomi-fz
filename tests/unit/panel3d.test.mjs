@@ -31,12 +31,13 @@ test('panel3d: il servizio esiste dal caricamento del modulo, setR prima di init
   initPanel(host);
 });
 
-test('setLevel: limita a [0.05, max di #lv] e aggiorna barra e pannello', () => {
+test('setLevel: limita a [0, max di #lv] e aggiorna barra e pannello', () => {
   P.setLevel(1.234);
   assert.equal(state.s3.lv, 1.234); assert.equal(els.lv.value, 1.234); assert.equal(els.lvv.textContent, '1.23');
   assert.equal(els['p-lv'].value, 1.234); assert.equal(els['p-lvv'].textContent, '1.23');
   P.setLevel(100); assert.equal(state.s3.lv, 9);
-  P.setLevel(-5); assert.equal(state.s3.lv, 0.05);
+  P.setLevel(-5); assert.equal(state.s3.lv, 0); assert.equal(els.lvv.textContent, '0.00'); assert.equal(els['p-lvv'].textContent, '0.00'); assert.equal(els['p-lv'].value, 0);
+  P.setLevel(0.03); assert.equal(state.s3.lv, 0.03, 'sotto 0,05 non si alza più');
 });
 
 test('clampR: da 0.1 a 100, due decimali', () => {

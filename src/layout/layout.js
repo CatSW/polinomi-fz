@@ -11,12 +11,29 @@
  * Persistenza (T4.5): registra la fetta «view.ui» (chiave layout = #gl); fase: layout.
  * Id DOM posseduti: #mtb, #mpin, #mslk, #mshr, #msg, #mss, #lkmsg, bottoni fs*
  * Import: ../core/kernel.js, ../core/state.js, ../shared/dom.js (sel)
- * Export: initLayout(host) -> ponte {toggleFS, clearSplit, isSplit, size}
+ * Export: initLayout(host) -> ponte {toggleFS, clearSplit, isSplit, size}; resetPageZoom (v3.3)
+ * v3.3: all'uscita dallo schermo intero (anche da gesto di sistema) sblocca l'orientamento e riporta la pagina al 100% (resetPageZoom).
+ * Test: tests/unit/layout-zoom.test.mjs
  */
 
 import {$, bus, provide, registerPersist} from '../core/kernel.js';
 import {state, patch} from '../core/state.js';
 import {sel} from '../shared/dom.js';
+
+/* v3.3: dopo lo schermo intero (viste 3D + Gauss / 3D + Sezione) il browser mobile può lasciare la pagina con un piccolo ingrandimento.
+ * Se visualViewport.scale ≠ 1 (o non è disponibile) si blocca per un attimo il viewport a scala 1 e poi si ripristina il valore originale del meta; restituisce true se ha agito. */
+let zoomReset = null;
+export function resetPageZoom(win = window, doc = document) {
+  if (zoomReset) return false;
+  const m = doc.querySelector('meta[name="viewport"]');
+  if (!m) return false;
+  const vv = win.visualViewport;
+  if (vv && Math.abs(vv.scale - 1) < 0.01) return false;
+  const orig = m.getAttribute('content') || '';
+  m.setAttribute('content', orig + ', maximum-scale=1');
+  zoomReset = win.setTimeout(() => { m.setAttribute('content', orig); zoomReset = null; }, 80);
+  return true;
+}
 
 /**
  * host = {
@@ -91,6 +108,7 @@ export function initLayout(host) {
         el.classList.remove('is-fullscreen');
         if (SPLIT) clearSplit();
         else if (typeof H.size === 'function') setTimeout(H.size, 60);
+        setTimeout(() => resetPageZoom(), 150);
       }
       if (screen.orientation && screen.orientation.unlock) {
         try { screen.orientation.unlock(); } catch (_) {}
@@ -103,11 +121,19 @@ export function initLayout(host) {
   }
 
   /* uscita dal 50/50 da gesto di sistema */
+  /* uscita dallo schermo intero (qualunque via): orientamento sbloccato e zoom della pagina riportato al 100% */
+  const afterFSExit = () => {
+    if (screen.orientation && screen.orientation.unlock) {
+      try { screen.orientation.unlock(); } catch (_) {}
+    }
+    setTimeout(() => resetPageZoom(), 150);
+  };
   document.addEventListener('fullscreenchange', () => {
     if (SPLIT && document.fullscreenElement !== $('gr') && !$('gr')?.classList.contains('is-fullscreen')) {
       clearSplit();
     }
     if (typeof H.size === 'function') setTimeout(H.size, 60);
+    if (!document.fullscreenElement) afterFSExit();
   });
   window.addEventListener('resize', () => {
     if (SPLIT && typeof H.size === 'function') setTimeout(H.size, 80);
