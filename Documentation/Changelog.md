@@ -5,11 +5,19 @@ author: IK0VCK
 type: changelog
 product: polinomi-fz
 license: MIT
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 # Changelog Esploratore di Polinomi
 
 Redatto seguendo le convenzioni di [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/)
+
+## [3.4] — 2026-12-19
+
+### Modificato
+- Il numero di versione passa a 3.4. Il formato JSON e i link di condivisione restano invariati.
+
+### Corretto
+- Piano di Gauss, modalità «Sposta radice»: gli indicatori circolari tratteggiati restano centrati sulle rispettive radici anche nella vista a schermo intero (sia in orizzontale sia in verticale) e dopo il trascinamento il canvas WebGL del piano mantiene le proporzioni della finestra.
 
 ## [3.3] — 2026-12-17
 

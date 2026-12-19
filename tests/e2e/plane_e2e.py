@@ -41,6 +41,24 @@ CanvasRenderingContext2D.prototype.setLineDash = function (a) {
   }
   return _sd.call(this, a);
 };
+window.__planArcs = [];
+const _cr = CanvasRenderingContext2D.prototype.clearRect;
+CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+  if (this.canvas && this.canvas.id === 'plan') window.__planArcs = [];
+  return _cr.apply(this, args);
+};
+const _arc = CanvasRenderingContext2D.prototype.arc;
+CanvasRenderingContext2D.prototype.arc = function (x, y, r, s, e, ccw) {
+  if (this.canvas && this.canvas.id === 'plan') {
+    window.__planArcs.push({
+      x, y, r,
+      fill: String(this.fillStyle || ''),
+      stroke: String(this.strokeStyle || ''),
+      dash: this.getLineDash ? Array.from(this.getLineDash()) : []
+    });
+  }
+  return _arc.call(this, x, y, r, s, e, ccw);
+};
 """
 
 
@@ -90,6 +108,85 @@ def overlay_sequence(pg, box):
     pg.wait_for_timeout(300)
     off = dashes(-120)
     return ref, on, off
+
+
+def plan_snapshot(pg):
+    return pg.evaluate("""() => {
+      const c = document.getElementById('plan');
+      const g = document.getElementById('planGL');
+      const b = c.getBoundingClientRect();
+      return {
+        canvas: {w: c.width, h: c.height, bx: b.left, by: b.top, cw: b.width, ch: b.height},
+        gl: {w: g.width, h: g.height},
+        arcs: window.__planArcs || []
+      };
+    }""")
+
+
+def split_plan_arcs(arcs):
+    roots = [a for a in arcs if a["fill"] == "#ff1a1a" and a["stroke"] == "#ffffff" and len(a["dash"]) == 0]
+    rings = [
+        a for a in arcs
+        if (a["stroke"] == "#ffffff" and len(a["dash"]) == 2 and a["dash"][0] > 0 and a["dash"][0] * 3 == a["dash"][1] * 4)
+        or (a["stroke"] == "#ffd400" and len(a["dash"]) == 0)
+    ]
+    return roots, rings
+
+
+def check_move_alignment(pg, label):
+    snap = plan_snapshot(pg)
+    roots, rings = split_plan_arcs(snap["arcs"])
+    if not roots or len(rings) != len(roots):
+        check(label, False, f"radici={len(roots)}, indicatori={len(rings)}")
+        return snap, roots
+    max_err = 0.0
+    for r in roots:
+        d = min(((r["x"] - k["x"]) ** 2 + (r["y"] - k["y"]) ** 2) ** 0.5 for k in rings)
+        if d > max_err:
+            max_err = d
+    check(label, max_err <= 1.5, f"max_err={max_err:.2f}px (n={len(roots)}, canvas={snap['canvas']['w']}x{snap['canvas']['h']})")
+    return snap, roots
+
+
+def verify_fullscreen_move(pg, wp_box, vp_w, vp_h, tag):
+    pg.set_viewport_size({"width": vp_w, "height": vp_h})
+    pg.wait_for_timeout(400)
+    # riferimento con modalità spenta: nessun indicatore «Sposta radice»
+    _, rings_off = split_plan_arcs(plan_snapshot(pg)["arcs"])
+    check(f"({tag}) riferimento a modalità spenta: 0 indicatori", len(rings_off) == 0, f"trovati={len(rings_off)}")
+
+    pg.click("#toggle-plan", timeout=5000)
+    pg.wait_for_timeout(300)
+    pg.click("#pl-mv", timeout=5000)
+    pg.wait_for_timeout(300)
+    pg.click("#fsp", timeout=5000)
+    pg.wait_for_timeout(500)
+
+    snap, roots = check_move_alignment(pg, f"({tag}) fullscreen non quadrato: indicatori centrati prima del drag")
+    if roots:
+        # prende la radice più a destra (in z^3 - 1 è z=1) e la trascina verso la zona periferica destra del piano
+        c = snap["canvas"]
+        target = max(roots, key=lambda a: a["x"])
+        sx = c["bx"] + target["x"] * (c["cw"] / c["w"])
+        sy = c["by"] + target["y"] * (c["ch"] / c["h"])
+        dest_x = c["bx"] + c["cw"] * 0.85
+        dest_y = c["by"] + c["ch"] * 0.25
+        pg.mouse.move(sx, sy)
+        pg.mouse.down()
+        pg.mouse.move((sx + dest_x) / 2, (sy + dest_y) / 2, steps=6)
+        pg.wait_for_timeout(150)
+        check_move_alignment(pg, f"({tag}) fullscreen: indicatore giallo centrato durante il drag")
+        pg.mouse.move(dest_x, dest_y, steps=6)
+        pg.wait_for_timeout(150)
+        pg.mouse.up()
+        pg.wait_for_timeout(450)
+        after, _ = check_move_alignment(pg, f"({tag}) fullscreen: indicatori centrati dopo il drag in periferia")
+        check(f"({tag}) fullscreen: #planGL mantiene le dimensioni di #plan dopo endDrag", after["gl"]["w"] == after["canvas"]["w"] and after["gl"]["h"] == after["canvas"]["h"], f"gl={after['gl']}, canvas={after['canvas']['w']}x{after['canvas']['h']}")
+
+    pg.click("#fsp", timeout=5000)
+    pg.wait_for_timeout(400)
+    pg.click("#movex", timeout=5000)
+    pg.wait_for_timeout(300)
 
 
 def main():
@@ -151,6 +248,12 @@ def main():
         if off > ref:
             for r in flog[:4]:
                 print("INFO chiamata residua: " + r)
+
+        verify_fullscreen_move(pg, box, 1280, 800, "landscape")
+        verify_fullscreen_move(pg, box, 500, 900, "portrait")
+        pg.set_viewport_size({"width": 1280, "height": 800})
+        pg.wait_for_timeout(300)
+
         check("nessun errore dopo le interazioni", not errors, " | ".join(errors[:3]))
         br.close()
     srv.shutdown()

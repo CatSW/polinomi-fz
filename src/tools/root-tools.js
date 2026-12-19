@@ -131,7 +131,7 @@ function dragFrame(ts){RD.raf=0;if(!RD.on)return;const t0=performance.now(),hf=s
  if(!did3&&dt>0&&dt<150){RD.frames++;RD.sumDt+=dt;DQ.ema=DQ.ema?DQ.ema*.8+dt*.2:dt;DQ.ms=DQ.ema;
   if(++DQ.n>=6){if(DQ.ema>RDQ.slow&&DQ.scale>RDQ.minScale){DQ.scale=Math.max(RDQ.minScale,DQ.scale*.8);setGLScale(DQ.scale);DQ.n=0}else if(DQ.ema<RDQ.fast&&DQ.scale<RDQ.maxScale){DQ.scale=Math.min(RDQ.maxScale,DQ.scale*1.15);setGLScale(DQ.scale);DQ.n=0}}}}
 /* al rilascio: ripristina risoluzione e iterazioni dell'utente e produce il rendering finale completo */
-function endDrag(){if(!RD.on)return;RD.on=false;cancelAnimationFrame(RD.raf);RD.raf=0;applyTarget();const sc=DQ.scale,ema=DQ.ema;DQ.on=false;H.glc.width=H.glc.height=pc.width;pc.style.cursor='';
+function endDrag(){if(!RD.on)return;RD.on=false;cancelAnimationFrame(RD.raf);RD.raf=0;applyTarget();const sc=DQ.scale,ema=DQ.ema;DQ.on=false;H.glc.width=pc.width;H.glc.height=pc.height;pc.style.cursor='';
  {const q0=pc.parentNode.getBoundingClientRect();if(Math.round(q0.width*H.dpr())!==pc.width||Math.round(q0.height*H.dpr())!==pc.height)H.size()}
  H.rebuild();if(state.s3.lv!==RD.lvSaved){H.setLv(Math.min(RD.lvSaved,+$('lv').max));H.full()}H.syncPl();
  window.__lastDrag={frames:RD.frames,avgFrameMs:RD.frames?+(RD.sumDt/RD.frames).toFixed(1):null,finalScale:+sc.toFixed(2),previewIter:RDQ.iter,userIter:state.pl.IT,builds3D:RD.n3,avgBuild3DMs:RD.n3?+(RD.sum3/RD.n3).toFixed(1):null};console.info('Sposta radice',window.__lastDrag)}
@@ -147,7 +147,7 @@ Object.assign(RD,{
 registerTool('move',{canEnter:()=>!!getAnalysis().roots.length,
  enter(){cur='move';moveEnter()},
  leave(){cur=null;if(!moveMode)return;if(RD.on)endDrag();const snap=moveSnap,keep=moveKeep;exitMove();if(snap&&!keep)restoreMoveSnap(snap)}});
-use('plane').addOverlay(function(pg,hh){if(!moveMode)return;const w=hh.w,h=hh.h,u=hh.u,X=x=>((x-state.pl.vcx)/state.pl.vs+1)/2*w,Y=y=>(1-(y-state.pl.vcy)/state.pl.vs)/2*h,done=[];
+use('plane').addOverlay(function(pg,hh){if(!moveMode)return;const{w,h,u}=hh,pp=hh.pp||Math.min(w,h)/(2*state.pl.vs),X=hh.X||(x=>w/2+(x-state.pl.vcx)*pp),Y=hh.Y||(y=>h/2-(y-state.pl.vcy)*pp),done=[];
  getAnalysis().roots.forEach((r,k)=>{if(done.some(q=>q[0]===r[0]&&q[1]===r[1]))return;done.push(r);const x=X(r[0]),y=Y(r[1]);if(x<-30||y<-30||x>w+30||y>h+30)return;const act=RD.on&&pageOf(k)===RD.p;
   pg.save();pg.setLineDash(act?[]:[4*u,3*u]);pg.lineWidth=(act?2.5:1.5)*u;pg.strokeStyle=act?'#ffd400':'#fff';pg.beginPath();pg.arc(x,y,(act?17:14)*u,0,TAU);pg.stroke();pg.restore()})});
 use('plane').addOverlay(function(pg,hh){if(!pickMode||!PKS.cand)return;const w=hh.w,h=hh.h,u=hh.u,pp=Math.min(w,h)/(2*state.pl.vs),x=w/2+(PKS.cand[0]-state.pl.vcx)*pp,y=h/2-(PKS.cand[1]-state.pl.vcy)*pp,L=10*u,W=2.5*u;
